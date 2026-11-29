@@ -229,8 +229,9 @@ bash showcase/farm/bootstrap-gcloud.sh tunnel
 
 From the farm runner, before each session, wait for HTTP 204 and then log in
 fresh as `showcase-reader.test` with the fixture password from [`seed.ts`](../seed/seed.ts).
-The reset returns 409 while another reset, verification or bootstrap holds
-the lock, or 503 if the restart fails. The reset header prevents simple
+The reset returns 409 while startup or reconciliation is pending, or while
+another reset, verification or bootstrap holds a lock. It returns 503 if the
+restart fails. The reset header prevents simple
 browser form posts against the local tunnel. SSH and socket group membership
 provide access control.
 
@@ -266,9 +267,11 @@ runner=showcase/farm/bootstrap-gcloud.sh
 )
 ~~~
 
-The readiness check allows six minutes. It requires the Google startup service
-to be inactive, the current release symlink to match the metadata SHA-256, and
-the stack to be active with a working loopback `describeServer`.
+The readiness check allows six minutes. It waits for the Google startup and
+reconciliation jobs to finish. If Google startup failed, the independent
+installer can still make the VM ready. The current release symlink must match
+the live metadata SHA-256 and the stack must be active with a working loopback
+`describeServer`.
 
 Safety-net schedule (ctl already attached it):
 
@@ -304,7 +307,9 @@ For another release, upload a fresh tarball and update both metadata values and
 the startup script from the same checkout in one command. The stack waits for
 `showcase-install.service` on each boot. It reads the current metadata and
 installs any missing digest before switching the active symlink and letting
-the stack start. If installation fails, the stack stays down.
+the stack start. Before every process start, including resets and automatic
+restarts, the stack checks the live digest again. A mismatch or failed metadata
+lookup keeps the stack down.
 
 ~~~bash
 gcp compute instances add-metadata "$vm" --zone="$zone" \

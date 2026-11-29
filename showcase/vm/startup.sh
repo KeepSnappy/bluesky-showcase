@@ -188,15 +188,16 @@ fi
 if install_if_changed "$release/showcase/vm/Caddyfile" /etc/caddy/Caddyfile 0644; then
   caddy_changed=1
 fi
-for unit in showcase-stack.service showcase-install.service showcase-verify.service showcase-reset.socket showcase-reset@.service; do
+for unit in showcase-stack.service showcase-install.service showcase-check-digest.service showcase-verify.service showcase-reset.socket showcase-reset@.service; do
   install -m 0644 "$release/showcase/vm/$unit" "/etc/systemd/system/$unit"
 done
 install -m 0755 "$release/showcase/vm/showcase-reset" /usr/local/sbin/showcase-reset
 install -m 0755 "$release/showcase/vm/showcase-ready" /usr/local/sbin/showcase-ready
+install -m 0755 "$release/showcase/vm/showcase-check-digest" /usr/local/sbin/showcase-check-digest
 install -m 0755 "$release/showcase/vm/startup.sh" /usr/local/sbin/showcase-install
 
 # Some guest-agent versions stay active (exited) after a successful run.
-# The farm readiness check requires the startup service to become inactive.
+# Let the readiness check distinguish a finished startup from a pending job.
 install -d -m 0755 /etc/systemd/system/google-startup-scripts.service.d
 printf '[Service]\nRemainAfterExit=no\n' > "$stage/google-startup.conf"
 install -m 0644 "$stage/google-startup.conf" /etc/systemd/system/google-startup-scripts.service.d/showcase.conf

@@ -12,6 +12,8 @@ WorkingDirectory=/opt/showcase/current
 EnvironmentFile=/etc/showcase/vm.conf
 Environment=NODE_ENV=development SHOWCASE_EVIDENCE_DIR=/run/showcase-stack
 RuntimeDirectory=showcase-stack
+# Check on every process start, outside this unit's loopback-only IP policy.
+ExecStartPre=+/usr/bin/systemctl start showcase-check-digest.service
 ExecStart=/opt/showcase/node/bin/node --experimental-strip-types --import ./showcase/vm/loopback.mjs showcase/seed/reset.ts --serve
 TimeoutStartSec=10min
 TimeoutStopSec=90s

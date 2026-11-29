@@ -6,20 +6,14 @@ if (( EUID != 0 || $# != 0 )); then
   exit 2
 fi
 
-if [[ $(systemctl show --property=ActiveState --value google-startup-scripts.service) != inactive ]]; then
-  echo 'google-startup-scripts.service is not inactive' >&2
-  exit 1
-fi
-
-digest=$(curl --fail --silent --show-error --noproxy '*' --connect-timeout 2 --max-time 5 \
-  -H 'Metadata-Flavor: Google' \
-  http://169.254.169.254/computeMetadata/v1/instance/attributes/showcase-sha256)
-if [[ ! $digest =~ ^[a-f0-9]{64}$ ||
-      ! -d /opt/showcase/current ||
-      $(readlink /opt/showcase/current) != "/opt/showcase/releases/$digest" ]]; then
-  echo '/opt/showcase/current does not match metadata' >&2
-  exit 1
-fi
+for unit in google-startup-scripts.service showcase-install.service; do
+  state=$(systemctl show --property=ActiveState --value "$unit")
+  case "$state" in
+    inactive|failed) ;;
+    *) echo "$unit is still pending ($state)" >&2; exit 1 ;;
+  esac
+done
+digest=$(/usr/local/sbin/showcase-check-digest)
 
 if ! systemctl is-active --quiet showcase-stack.service; then
   echo 'showcase-stack.service is not active' >&2

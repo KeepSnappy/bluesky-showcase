@@ -1,0 +1,7 @@
+[Unit]
+Description=Check the live Showcase metadata digest before the stack starts
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/showcase-check-digest
+TimeoutStartSec=10s

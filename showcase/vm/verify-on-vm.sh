@@ -6,12 +6,16 @@ if (( EUID != 0 )); then
   exit 1
 fi
 
+exec 8>/run/lock/showcase-operation.lock
+flock -n 8 || { echo 'FAIL: another Showcase operation holds the lock' >&2; exit 75; }
 exec 9>/run/lock/showcase.lock
 flock -n 9 || { echo 'FAIL: another Showcase operation holds the lock' >&2; exit 75; }
 restore_stack() {
   local status=$?
   trap - EXIT
   systemctl stop showcase-verify.service || status=1
+  # Stack start can pull in the installer. Keep resets out with fd 8 alone.
+  exec 9>&-
   systemctl start showcase-stack.service || status=1
   if (( status == 0 )); then
     echo 'PASS: both normalized snapshots match for the four journeys'
