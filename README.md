@@ -1,3 +1,5 @@
+Unofficial fork of bluesky-social/social-app (MIT) for the KeepSnappy performance showcase. Not affiliated with or endorsed by Bluesky. Imported from upstream 1.137.0 (96262a98f).
+
 # Bluesky Social App
 
 Welcome friends! This is the codebase for the Bluesky Social app.
