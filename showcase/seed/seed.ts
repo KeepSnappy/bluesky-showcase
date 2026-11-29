@@ -1,10 +1,7 @@
 import {readFile} from 'node:fs/promises'
 
-import {
-  BskyAgent,
-  type AppBskyFeedPost,
-  type TestNetwork,
-} from '../../dev-env/showcase-deps.ts'
+import type {AppBskyFeedPost, TestNetwork} from '../../dev-env/showcase-deps.ts'
+import {createFixtureAccount} from './fixture-account.ts'
 
 export const SEARCH_QUERY = 'lumenfern'
 export const READER_HANDLE = 'showcase-reader.test'
@@ -47,18 +44,12 @@ export async function seed(network: TestNetwork) {
     readFile(new URL('../../assets/default-avatar.png', import.meta.url)),
     readFile(new URL('../../assets/images/welcome-modal-bg.jpg', import.meta.url)),
   ])
-  const users = new Map<string, string>()
-  const replyCids = new Map<string, string>()
+  const actorDids = new Set<string>()
   let nextTime = EPOCH
 
   async function createUser(handle: string, displayName: string) {
-    const agent = new BskyAgent({service: network.pds.url})
-    const {data} = await agent.createAccount({
-      handle,
-      email: `${handle.split('.')[0]}@example.invalid`,
-      password: FIXTURE_PASSWORD,
-    })
-    users.set(data.did, handle)
+    const {agent, did} = await createFixtureAccount(network, handle, FIXTURE_PASSWORD)
+    actorDids.add(did)
     const avatarUpload = await agent.uploadBlob(avatar, {encoding: 'image/png'})
     const bannerUpload = await agent.uploadBlob(landscape, {encoding: 'image/jpeg'})
     await agent.upsertProfile(() => ({
@@ -67,7 +58,7 @@ export async function seed(network: TestNetwork) {
       avatar: avatarUpload.data.blob,
       banner: bannerUpload.data.blob,
     }))
-    return {agent, did: data.did, landscape: bannerUpload.data.blob}
+    return {agent, did, landscape: bannerUpload.data.blob}
   }
 
   const reader = await createUser(READER_HANDLE, 'Showcase Reader')
@@ -121,7 +112,6 @@ export async function seed(network: TestNetwork) {
       rkey: recordKey(ms),
       record,
     })
-    if (fields.reply) replyCids.set(cid, uri)
     return {cid, uri}
   }
 
@@ -155,5 +145,5 @@ export async function seed(network: TestNetwork) {
   }
 
   await network.processAll(30_000)
-  return {reader, profile, root, users, replyCids}
+  return {reader, profile, root, actorDids}
 }

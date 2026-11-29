@@ -41,6 +41,10 @@ async function main() {
   const mode = process.argv[2] ?? '--serve'
   assert(process.argv.length <= 3 && (mode === '--serve' || mode === '--verify'),
     'Usage: node --experimental-strip-types showcase/seed/reset.ts [--serve|--verify]')
+  if (mode === '--verify') {
+    const {checkSeed} = await import('./check-seed.ts')
+    await checkSeed()
+  }
   const publicOrigin = process.env.SHOWCASE_ORIGIN
   assert(await portIsListening(POSTGRES_PORT),
     'Provide a dedicated Showcase PostgreSQL test instance at 127.0.0.1:5433')

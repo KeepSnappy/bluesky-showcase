@@ -10,12 +10,18 @@
     }
   },
   "scripts": {
+    "typecheck": "tsc --noEmit",
     "start": "NODE_ENV=development ./dev-infra/with-test-redis-and-db.sh node ./mock-server.ts",
     "start:external": "NODE_ENV=development PGPORT=5433 PGHOST=localhost PGUSER=pg PGPASSWORD=password PGDATABASE=postgres DB_POSTGRES_URL=postgresql://pg:password@127.0.0.1:5433/postgres REDIS_HOST=127.0.0.1:6380 node ./mock-server.ts"
   },
   "dependencies": {
     "@atproto/api": "^0.20.22",
+    "@atproto/crypto": "0.5.7",
     "@atproto/dev-env": "^0.6.14",
+    "@atproto/lex-cbor": "0.1.7",
+    "@atproto/lex-data": "0.1.8",
+    "@atproto/lex-json": "0.1.7",
+    "@did-plc/lib": "0.0.4",
     "typescript": "^6.0.3"
   },
   "devDependencies": {

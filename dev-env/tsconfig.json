@@ -13,5 +13,6 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true
   },
+  "include": ["**/*.ts", "../showcase/seed/*.ts"],
   "exclude": ["node_modules"]
 }

@@ -90,21 +90,15 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
 }
 
 /** Preserve response order and fixture content while removing known reset metadata. */
-export function normalize(value: unknown, fixtures: Pick<Fixtures, 'users' | 'replyCids'>): unknown {
-  if (typeof value === 'string') {
-    const replyUri = fixtures.replyCids.get(value)
-    if (replyUri) return `reply-cid:${normalize(replyUri, fixtures)}`
-    return value.replace(/did:plc:[a-z2-7]{24}/g, did => fixtures.users.get(did) ?? did)
-  }
+export function normalize(value: unknown, fixtures: Pick<Fixtures, 'actorDids'>): unknown {
   if (Array.isArray(value)) return value.map(item => normalize(item, fixtures))
   if (value === null || typeof value !== 'object') return value
 
   const record = value as Record<string, unknown>
   const isFixtureActor = typeof record.did === 'string' &&
-    typeof record.handle === 'string' && fixtures.users.has(record.did)
+    typeof record.handle === 'string' && fixtures.actorDids.has(record.did)
   return Object.fromEntries(Object.keys(record).sort().map(key => {
     const field = record[key]
-    if (key === 'cursor' && typeof field === 'string') return [key, '<cursor>']
     if (key === 'indexedAt' || (key === 'createdAt' && isFixtureActor)) {
       return [key, '<server timestamp>']
     }

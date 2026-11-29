@@ -24,7 +24,7 @@ trap restore_stack EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo 'Volatile fields: fixture DIDs, seeded reply CIDs, indexedAt, fixture actor createdAt, cursors'
+echo 'Normalized timestamps: indexedAt (indexing time), fixture actor createdAt (signup time)'
 printf 'VM CPU cores: %s\n' "$(nproc)"
 free -m
 systemctl stop showcase-stack.service

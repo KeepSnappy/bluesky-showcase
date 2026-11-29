@@ -162,16 +162,27 @@ traffic to loopback with systemd's IP address filter.
 ## 3. Prove determinism and test the reset tunnel
 
 Run on the VM when the farm is idle. The script stops the serving stack,
-runs the S1 runner's two reset-and-capture passes, prints VM RAM and CPU and
+runs the offline seed check and two reset-and-capture passes, prints VM RAM and CPU and
 per-seed duration, RSS and CPU time, diffs the normalized files, and restores
 the serving stack. The service journal and mode-0700 evidence directory
 retain the output. PASS requires byte equality of the normalized snapshots
-and successful restoration. Raw equality is reported separately.
+and successful restoration. The comparison keeps DIDs, URIs, CIDs, and both
+cursor fields. It masks only `indexedAt` (wall-clock AppView indexing time)
+and fixture actor `createdAt` (wall-clock PDS account creation time).
+Raw equality is reported separately.
 
 ~~~bash
 sudo /opt/showcase/current/showcase/vm/verify-on-vm.sh
 sudo journalctl -b -u showcase-verify.service -u showcase-stack.service --no-pager
 sudo ls -lt /var/lib/showcase-evidence
+~~~
+
+From the checkout root, run the seed check without PostgreSQL or Redis after
+installing the dev-env dependencies. It builds each seed record twice and
+checks its DAG-CBOR CID, rkey and sort timestamp.
+
+~~~bash
+node --experimental-strip-types showcase/seed/check-seed.ts
 ~~~
 
 Run `sudo showcase-reset` for a local reset. The same command backs HTTP POST /reset

@@ -1,2 +1,7 @@
 export {BskyAgent, type AppBskyFeedPost} from '@atproto/api'
+export {Secp256k1Keypair} from '@atproto/crypto'
 export {Database, TestNetwork} from '@atproto/dev-env'
+export {cidForLex, type LexValue} from '@atproto/lex-cbor'
+export {cidForRawBytes} from '@atproto/lex-data'
+export {lexParse} from '@atproto/lex-json'
+export {assureValidCreationOp, assureValidSig, createOp, createUpdateOp} from '@did-plc/lib'

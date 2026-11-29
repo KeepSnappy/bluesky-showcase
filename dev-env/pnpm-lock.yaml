@@ -200,9 +200,24 @@ importers:
       '@atproto/api':
         specifier: ^0.20.22
         version: 0.20.22
+      '@atproto/crypto':
+        specifier: 0.5.7
+        version: 0.5.7
       '@atproto/dev-env':
         specifier: ^0.6.14
         version: 0.6.14(@opentelemetry/api@1.9.1)(debug@4.4.3)
+      '@atproto/lex-cbor':
+        specifier: 0.1.7
+        version: 0.1.7
+      '@atproto/lex-data':
+        specifier: 0.1.8
+        version: 0.1.8
+      '@atproto/lex-json':
+        specifier: 0.1.7
+        version: 0.1.7
+      '@did-plc/lib':
+        specifier: 0.0.4
+        version: 0.0.4(debug@4.4.3)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
