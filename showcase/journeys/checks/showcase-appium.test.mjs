@@ -1,4 +1,17 @@
 // pins: the rulebook's selector, lookup, gesture, reset and end-on-home rules
+
+// Rulebook §2 allow-list: the only steps allowed above 3 lookups.
+const LOOKUP_ALLOWANCES = [
+  {
+    name: 'scrollCycles/topMeasured Android top step: F7 soft check + list/row refinds (driver-internal)',
+    applies: (platform, step) => platform === 'android' && step.endsWith('.top'),
+    max: 5,
+    approved: 'Agenci 2026-11-29',
+    tracked: 'https://github.com/arekkubaczkowski/keepsnappy/issues/2641',
+  },
+]
+const lookupCap = (platform, step) =>
+  LOOKUP_ALLOWANCES.find(a => a.applies(platform, step))?.max ?? 3
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
@@ -368,8 +381,9 @@ for (const [platform, firstShown] of [
           name,
         )
         assert.equal(checks.length, 0, name)
+        assert.ok(lookups <= lookupCap(platform, name), `${name}: ${lookups} lookups over its §2 cap`)
       } else {
-        assert.ok(lookups <= 3, `${name}: ${lookups} lookups`)
+        assert.ok(lookups <= lookupCap(platform, name), `${name}: ${lookups} lookups`)
         assert.equal(gestures, 0, name)
         assert.equal(checks.length, name === 'feed.load' ? 1 : 2, name)
         assert.deepEqual(checks[0], checks.at(-1), name)

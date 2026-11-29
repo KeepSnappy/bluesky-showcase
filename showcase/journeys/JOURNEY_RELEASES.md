@@ -10,8 +10,9 @@ one driver `scrollCycles` cycle with its seeded first and last rows. The
 fixture sorts replies oldest first so Quiet Orchard is the final reply.
 
 Navigation finishes each leg outside its measurement window. The return
-keeps Agenci's F7 allowance from the 2026-11-29 18:35 ruling in
-`giga2-scratch/inbox/showcase.md` ([#2621](https://github.com/arekkubaczkowski/keepsnappy/issues/2621)).
+keeps Agenci's F7 allowance (rulebook §2 allow-list entry "scrollCycles/topMeasured Android top step:
+F7 soft check + list/row refinds (driver-internal)", up to 5 lookups, approved by Agenci 2026-11-29,
+tracked in [#2641](https://github.com/arekkubaczkowski/keepsnappy/issues/2641); drop the entry when #2641 lands).
 Same-series A/A and app-owner sign-off are pending the first measuring
 build and are required before pinning.
 
