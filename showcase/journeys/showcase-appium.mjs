@@ -9,8 +9,8 @@ import {
   id,
   navigate,
   platformOf,
-  scrollList,
   Session,
+  topMeasured,
 } from '@keepsnappy/appium-driver'
 
 const app = {bundleId: 'xyz.blueskyweb.app', scheme: 'bluesky://'}
@@ -18,7 +18,9 @@ const readyMs = 30_000
 const home = id('HomeScreen')
 const feed = 'followingFeedPage-feed-flatlist'
 const feedPost = childOf(id('postText'), feed)
-const root = childOf(id('feedPost-3lfiw4ubzk222'), feed)
+const feedFirst = childOf(id('feedPost-3lfiw5nzyq222'), feed)
+const rootPost = id('feedPost-3lfiw4ubzk222')
+const root = childOf(rootPost, feed)
 const thread = 'postThreadList'
 const threadList = id(thread)
 const threadBack = id('postThreadBackBtn')
@@ -36,6 +38,7 @@ const reply = childOf(
 )
 const profilePosts = 'profilePostsFeed-flatlist'
 const profileMedia = 'profileMediaFeed-flatlist'
+const newestMediaPost = id('feedPost-3lfiw3n6si222')
 const oldestMediaPost = id('feedPost-3lfiw3cp4c222')
 const search = id('searchScreenInput')
 const searchResults = 'searchPosts-top'
@@ -103,32 +106,13 @@ async function resetReader(t, ctx) {
 }
 
 /**
- * The compound helpers in alpha.28 find list or row handles inside their steps.
- * Use the same FLING primitive with a held frame, then navigate after the step.
  * @param {Session} t
- * @param {string} name
  * @param {Selector} list
- * @param {number} gestures
  * @param {Selector} row
  * @param {Selector} target
- * @param {'end' | 'top'} [approach]
  */
-async function scrollMeasured(
-  t,
-  name,
-  list,
-  gestures,
-  row,
-  target,
-  approach = 'end',
-) {
-  const {rect} = await t.settledFrame(list, readyMs)
-  await t.step(name, async () => {
-    for (let gesture = 0; gesture < gestures; gesture++) {
-      await scrollList(t, {}, 'end', {at: rect})
-    }
-  })
-  await navigate(t, list, approach, {
+async function navigateToRow(t, list, row, target) {
+  await navigate(t, list, 'end', {
     row,
     until: async () => Boolean(await t.driver.findShown(target, true)),
     turnRound: true,
@@ -164,40 +148,58 @@ const journey = defineJourney({
   journeys: {
     async showcase(t) {
       await t.step('feed.load', () => t.waitAll([{shown: feedPost}], readyMs))
-      // The root sits mid-list, so look back from where the fixed flings end.
-      await scrollMeasured(t, 'feed.scroll', id(feed), 9, feedPost, root, 'top')
+      // The seeded root is far enough down Following for a measured return.
+      await navigateToRow(t, id(feed), feedPost, root)
+      await topMeasured(t, {
+        list: id(feed),
+        first: feedFirst,
+        row: feedPost,
+        stepName: 'feed.scroll',
+      })
+      await navigateToRow(t, id(feed), feedPost, root)
       await tapRow(t, 'open-thread', root, threadList)
       await t.waitVisible(threadAnchor, readyMs)
-      await scrollMeasured(t, 'thread.scroll', threadList, 7, threadRow, reply)
-      await navigate(t, threadList, 'top', {
+      await navigateToRow(t, threadList, threadRow, reply)
+      await topMeasured(t, {
+        list: threadList,
+        first: threadAnchor,
         row: threadRow,
-        until: () => t.isVisible(threadAnchor),
-        maxMs: readyMs,
+        stepName: 'thread.scroll',
       })
       await tapRow(t, 'open-profile', threadAuthor, id(profilePosts))
-      await t.waitVisible(childOf(id('postText'), profilePosts), readyMs)
-      await scrollMeasured(
+      const postsRow = childOf(id('postText'), profilePosts)
+      await t.waitVisible(postsRow, readyMs)
+      await navigateToRow(
         t,
-        'profile.scroll',
         id(profilePosts),
-        3,
-        childOf(id('postText'), profilePosts),
+        postsRow,
         childOf(oldestMediaPost, profilePosts),
       )
+      await topMeasured(t, {
+        list: id(profilePosts),
+        first: childOf(rootPost, profilePosts),
+        row: postsRow,
+        stepName: 'profile.scroll',
+      })
       await t.step(
         'tab-switch',
         () => t.tap(id('profilePager-selector-2')),
         () => t.waitAll([{shown: id(profileMedia)}], readyMs),
       )
-      await t.waitVisible(childOf(id('postText'), profileMedia), readyMs)
-      await scrollMeasured(
+      const mediaRow = childOf(id('postText'), profileMedia)
+      await t.waitVisible(mediaRow, readyMs)
+      await navigateToRow(
         t,
-        'media.scroll',
         id(profileMedia),
-        3,
-        childOf(id('postText'), profileMedia),
+        mediaRow,
         childOf(oldestMediaPost, profileMedia),
       )
+      await topMeasured(t, {
+        list: id(profileMedia),
+        first: childOf(newestMediaPost, profileMedia),
+        row: mediaRow,
+        stepName: 'media.scroll',
+      })
       await t.navigation(async () => {
         await t.tap(id('profileCompactBackBtn'))
         await t.waitAll([{gone: id(profileMedia)}], readyMs)

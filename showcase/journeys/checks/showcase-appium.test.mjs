@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {fileURLToPath} from 'node:url'
 
-import {journeyVersion} from '@keepsnappy/appium-driver'
+import {journeyVersion, platformOf, TOP_STEP} from '@keepsnappy/appium-driver'
 
 import journey from '../showcase-appium.mjs'
 
@@ -23,15 +23,20 @@ const stepNames = [
   'open-result',
   'back-home-2',
 ]
-const expectedGestures = new Map([
-  ['feed.scroll', 9],
-  ['thread.scroll', 7],
-  ['profile.scroll', 3],
-  ['media.scroll', 3],
+const firstRows = new Map([
+  ['feed.scroll', 'feedPost-3lfiw5nzyq222'],
+  ['thread.scroll', 'postThreadItem-by-lumenfern-studio.test'],
+  ['profile.scroll', 'feedPost-3lfiw4ubzk222'],
+  ['media.scroll', 'feedPost-3lfiw3n6si222'],
 ])
-const journeyLookupBudget = 23
+const journeyLookupBudget = 27
 const rowScopes = {
-  'feedPost-3lfiw4ubzk222': ['followingFeedPage-feed-flatlist'],
+  'feedPost-3lfiw5nzyq222': ['followingFeedPage-feed-flatlist'],
+  'feedPost-3lfiw4ubzk222': [
+    'followingFeedPage-feed-flatlist',
+    'profilePostsFeed-flatlist',
+  ],
+  'feedPost-3lfiw3n6si222': ['profileMediaFeed-flatlist'],
   'feedPost-3lfiw3cp4c222': [
     'profilePostsFeed-flatlist',
     'profileMediaFeed-flatlist',
@@ -45,7 +50,7 @@ const rowScopes = {
   ],
 }
 
-function traceSession(platform) {
+function traceSession(platform, firstShown) {
   const steps = []
   const events = []
   const rect = {x: 0, y: 60, width: 400, height: 700}
@@ -67,27 +72,49 @@ function traceSession(platform) {
     current.gestures++
   }
 
+  function helperRead(kind) {
+    if (!current) return
+    assert.ok(firstRows.has(current.name), kind)
+    current.helperReads.push(kind)
+  }
+
   const session = {
+    get stepDepth() {
+      return current ? 1 : 0
+    },
     driver: {
-      platform: {name: platform},
+      platform: platformOf(platform),
       log: [],
       findShown: async selector => {
-        observe(selector)
+        helperRead('row')
+        if (!current) observe(selector)
         return 'row'
       },
+      findAll: async () => {
+        helperRead('rows')
+        return ['row']
+      },
+      find: async (_using, value, parent) => {
+        assert.ok(parent, 'the first-row check is scoped under the list handle')
+        if (current && value.includes(firstRows.get(current.name))) {
+          assert.equal(current.gestures, 1, 'the first gesture is blind')
+          helperRead('first-row')
+          return 'first'
+        }
+        helperRead('row')
+        return 'row'
+      },
+      onScreen: async () => firstShown,
+      attribute: async () => 'row',
       cmd: async (method, path) => {
-        assert.equal(
-          current,
-          undefined,
-          'no driver reads during measured scrolls',
-        )
         assert.equal(method, 'GET')
         if (path === '/source') return '<hierarchy/>'
         assert.equal(path, '/element/row/rect')
-        return rect
+        helperRead('frame')
+        return {x: 0, y: current?.gestures ? 120 : 100, width: 300, height: 100}
       },
       sleep: async ms => {
-        assert.equal(current, undefined, 'no fixed waits inside steps')
+        helperRead('coast')
         now += ms
       },
       safeBottomY: async () => 760,
@@ -107,12 +134,23 @@ function traceSession(platform) {
     },
     now: () => now,
     ready: async () => {},
+    frameOf: async (_selector, el) => {
+      helperRead('list-frame')
+      return {el, rect}
+    },
     navigation: async fn => {
       assert.equal(current, undefined, 'navigation must run outside a step')
       await fn()
     },
     step: async (name, action, check) => {
-      current = {name, lookups: 0, gestures: 0, checks: [], taps: []}
+      current = {
+        name,
+        lookups: 0,
+        gestures: 0,
+        checks: [],
+        taps: [],
+        helperReads: [],
+      }
       steps.push(current)
       await action()
       if (check) {
@@ -122,13 +160,9 @@ function traceSession(platform) {
       current = undefined
     },
     settledFrame: async (selector, timeout) => {
-      assert.equal(
-        current,
-        undefined,
-        'resolve list geometry before the marker',
-      )
+      helperRead('settled-frame')
       assert.ok(Number.isFinite(timeout) && timeout > 0)
-      observe(selector)
+      if (!current) observe(selector)
       return {el: selector.id, rect}
     },
     stableCentres: async (selectors, timeout) => {
@@ -141,10 +175,11 @@ function traceSession(platform) {
       observe(selector)
       return true
     },
-    waitVisible: async (selector, timeout) => {
-      assert.equal(current, undefined, 'use a bounded check inside a step')
+    waitVisible: async (selector, timeout = 10_000) => {
       assert.ok(Number.isFinite(timeout) && timeout > 0)
-      observe(selector)
+      helperRead('list')
+      if (!current) observe(selector)
+      return selector.id
     },
     waitAll: async (conditions, timeout) => {
       assert.equal(conditions.length, 1, 'one condition per check')
@@ -199,6 +234,15 @@ test('text-selector reasons and forbidden waits, raw gestures and relaunches', (
     source,
     /\b(?:setTimeout|sleep|pause|performActions|relaunch|beginRun|activateApp)\s*\(|\/actions\b|mobile:\s*(?:flingGesture|dragGesture|scrollGesture|swipe)|\.driver\.(?:stroke|drag)\(/,
   )
+  assert.doesNotMatch(
+    source,
+    /\b(?:scrollList|flingUntilShown|scrollUntilShown|flingTimes|scrollToEnd|longScroll)\b/,
+  )
+  assert.doesNotMatch(
+    source.split('async showcase(t) {')[1].split('export default')[0],
+    /\b(?:for|while)\s*\(/,
+  )
+  assert.match(source, /\btopMeasured\(t, /)
 })
 
 test('the driver content hash is declared for this version', () => {
@@ -212,9 +256,14 @@ test('the driver content hash is declared for this version', () => {
   assert.ok(declaration.includes(`Version \`${journeyVersion(modulePath)}\``))
 })
 
-for (const platform of ['ios', 'android']) {
-  test(`${platform}: one condition, ≤ 3 lookups per step, ≤ 23 total, fixed gestures, Home last`, async t => {
-    const {session, steps} = traceSession(platform)
+for (const [platform, firstShown] of [
+  ['ios', false],
+  ['android', false],
+  ['ios', true],
+  ['android', true],
+]) {
+  test(`${platform}, first row ${firstShown ? 'shown' : 'offscreen'} after first fling: lookup budget and Home last`, async t => {
+    const {session, steps} = traceSession(platform, firstShown)
     await journey.journeys.showcase(session)
     endOnHome(steps)
     assert.throws(
@@ -226,22 +275,42 @@ for (const platform of ['ios', 'android']) {
       stepNames,
     )
 
-    for (const {name, lookups, gestures, checks, taps} of steps) {
+    const softChecks = session.driver.log.filter(
+      entry => entry.cmd === 'fling-to-top',
+    )
+    assert.deepEqual(
+      softChecks.map(entry => entry.looks),
+      [1, 1, 1, 1],
+    )
+    for (const {name, lookups, gestures, checks, taps, helperReads} of steps) {
       assert.ok(lookups <= 3, `${name}: ${lookups} lookups`)
-      assert.equal(gestures, expectedGestures.get(name) ?? 0, name)
       assert.ok(taps.length <= 1, name)
-      if (expectedGestures.has(name)) {
+      if (firstRows.has(name)) {
+        assert.equal(gestures, firstShown ? 1 : TOP_STEP.gestures, name)
         assert.equal(lookups, 0, name)
+        assert.ok(helperReads.includes('first-row'), name)
         assert.equal(checks.length, 0, name)
+        assert.ok(helperReads.includes('settled-frame'), name)
       } else {
+        assert.equal(gestures, 0, name)
+        assert.equal(helperReads.length, 0, name)
         assert.equal(checks.length, name === 'feed.load' ? 1 : 2, name)
         assert.deepEqual(checks[0], checks.at(-1), name)
       }
     }
-    const total = steps.reduce((sum, step) => sum + step.lookups, 0)
+    const total = steps.reduce(
+      (sum, step) => sum + step.lookups,
+      softChecks.length,
+    )
     assert.ok(total <= journeyLookupBudget, `${total} lookups in the journey`)
     t.diagnostic(
-      `${total} lookups: ${steps.map(step => `${step.name}=${step.lookups}`).join(', ')}`,
+      `${total} journey lookups including soft checks: ${steps.map(step => `${step.name}=${step.lookups + Number(firstRows.has(step.name))}`).join(', ')}`,
+    )
+    t.diagnostic(
+      `Driver frame, row and coast operations: ${steps
+        .filter(step => firstRows.has(step.name))
+        .map(step => `${step.name}=${step.helperReads.join('/')}`)
+        .join(', ')}`,
     )
   })
 }
