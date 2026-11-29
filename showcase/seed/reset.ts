@@ -7,6 +7,7 @@ import {createConnection} from 'node:net'
 import {join, resolve} from 'node:path'
 
 import type {TestNetwork} from '../../dev-env/showcase-deps.ts'
+import {fixAppViewDates} from './fix-appview-dates.ts'
 
 const PDS_PORT = 3000
 const PLC_PORT = 3001
@@ -109,6 +110,7 @@ async function main() {
         },
       })
       const fixtures = await seed(network)
+      await fixAppViewDates(network, fixtures)
       const usage = process.resourceUsage()
       console.log('Ready', {
         pid: process.pid,
@@ -130,7 +132,7 @@ async function main() {
 
       const answers = await capture(network, fixtures, publicOrigin)
       const raw = JSON.stringify(answers, null, 2) + '\n'
-      const normalized = JSON.stringify(normalize(answers, fixtures), null, 2) + '\n'
+      const normalized = JSON.stringify(normalize(answers), null, 2) + '\n'
       await writeFile(join(evidence, `${label}.raw.json`), raw)
       await writeFile(join(evidence, `${label}.normalized.json`), normalized)
       return {raw, normalized}

@@ -14,7 +14,7 @@ import {
   type TestNetwork,
 } from '../../dev-env/showcase-deps.ts'
 import {seed} from './seed.ts'
-import {normalize} from './snapshot.ts'
+import {assertPostDates, normalize} from './snapshot.ts'
 
 const service = 'http://localhost:3000'
 
@@ -29,7 +29,7 @@ type PlcOperation = Awaited<ReturnType<typeof createOp>>['op']
 
 async function buildRecords(now: number) {
   const handles = new Map<string, string>()
-  const records = new Map<string, {cid: string; timestamp?: number}>()
+  const records = new Map<string, {uri: string; cid: string; timestamp: number}>()
   const timestamps = new Map<string, string>()
   const rotation = await Secp256k1Keypair.create()
   const operations = new Map<string, PlcOperation>()
@@ -118,20 +118,21 @@ async function buildRecords(now: number) {
         assert(rkey, `Missing rkey for ${handle}/${collection}`)
         const key = `${handle}/${collection}/${rkey}`
         assert(!records.has(key), `Duplicate record ${key}`)
-        let timestamp: number | undefined
-        if (record.createdAt !== undefined || collection !== 'app.bsky.actor.profile') {
-          timestamp = Date.parse(record.createdAt ?? '')
-          assert(Number.isFinite(timestamp), `Invalid sort timestamp for ${key}`)
-          // Posts and replies from different authors share timeline, thread and search order.
-          const timeline = collection === 'app.bsky.feed.post' || collection === 'app.bsky.feed.repost'
-          const timeKey = `${timeline ? 'timeline' : collection}/${timestamp}`
-          assert(!timestamps.has(timeKey),
-            `Duplicate sort timestamp ${record.createdAt} for ${timestamps.get(timeKey)} and ${key}`)
-          timestamps.set(timeKey, key)
+        if (collection === 'app.bsky.actor.profile') {
+          assert(record.createdAt?.startsWith('2025-'), `Missing fixed 2025 profile date for ${handle}`)
         }
+        const timestamp = Date.parse(record.createdAt ?? '')
+        assert(Number.isFinite(timestamp), `Invalid sort timestamp for ${key}`)
+        // Posts and replies from different authors share timeline, thread and search order.
+        const timeline = collection === 'app.bsky.feed.post' || collection === 'app.bsky.feed.repost'
+        const timeKey = `${timeline ? 'timeline' : collection}/${timestamp}`
+        assert(!timestamps.has(timeKey),
+          `Duplicate sort timestamp ${record.createdAt} for ${timestamps.get(timeKey)} and ${key}`)
+        timestamps.set(timeKey, key)
         const cid = (await cidForLex(record)).toString()
-        records.set(key, {cid, timestamp})
-        return Response.json({uri: `at://${repo}/${collection}/${rkey}`, cid})
+        const uri = `at://${repo}/${collection}/${rkey}`
+        records.set(key, {uri, cid, timestamp})
+        return Response.json({uri, cid})
       }
       case '/xrpc/app.bsky.actor.putPreferences':
         return new Response(null, {status: 200})
@@ -140,7 +141,9 @@ async function buildRecords(now: number) {
     }
   })
   try {
-    await seed({pds, processAll: async () => {}} as unknown as TestNetwork)
+    const {indexedUris} = await seed({pds, processAll: async () => {}} as unknown as TestNetwork)
+    assert.deepEqual(Object.values(indexedUris).flat().sort(),
+      [...records.values()].map(({uri}) => uri).sort(), 'AppView wait must cover every seeded record')
     return {handles, records}
   } finally {
     fetch.mock.restore()
@@ -159,30 +162,46 @@ export async function checkSeed() {
   })
   assert.equal(changes.length, 0, `Seed record CIDs changed:\n${changes.join('\n')}`)
   assert.deepEqual(first.handles, second.handles, 'Seed account DIDs changed')
-  const timedRecord = [...first.records].find(([, value]) => value.timestamp !== undefined)
-  assert(timedRecord, 'Seed produced no time-ordered records')
+  const timedRecord = [...first.records].find(([key]) => key.includes('/app.bsky.feed.post/'))
+  assert(timedRecord, 'Seed produced no posts')
   const [key, record] = timedRecord
-  const [handle, collection, rkey] = key.split('/')
+  const [handle] = key.split('/')
   const actor = [...first.handles].find(([, name]) => name === handle)
   assert(actor, `Missing seed actor ${handle}`)
   const [did] = actor
   const cursor = `${record.timestamp}__${record.cid}`
-  const content = {
+  const author = {
     did,
     handle,
-    cid: record.cid,
-    uri: `at://${did}/${collection}/${rkey}`,
-    cursor,
-    startCursor: cursor,
+    displayName: 'Showcase fixture',
+    createdAt: '2025-01-01T00:00:00.000Z',
+    avatar: 'http://localhost/avatar',
   }
-  assert.deepEqual(
-    normalize({...content, indexedAt: 'index time', createdAt: 'account time'}, {actorDids: new Set([did])}),
-    {...content, indexedAt: '<server timestamp>', createdAt: '<server timestamp>'},
-    'Snapshot normalization must preserve content identifiers and cursors',
+  // PostFeedItem, PostControls and ThreadItemAnchor use the post's two dates.
+  const date = '2025-01-12T00:00:01.000Z'
+  const post = {
+    cid: record.cid,
+    uri: record.uri,
+    indexedAt: date,
+    record: {text: 'A fixture post', createdAt: date},
+    author,
+    replyCount: 20,
+    repostCount: 0,
+    likeCount: 0,
+  }
+  const rendered = {
+    timeline: [{cursor, feed: [{post}]}],
+    threadV2: {startCursor: cursor, thread: [{value: {post}}]},
+    profile: {...author, indexedAt: author.createdAt, description: 'Fixture profile', banner: 'http://localhost/banner'},
+  }
+  assert.deepEqual(normalize(rendered), rendered,
+    'Snapshot normalization must preserve rendered journey fields, identifiers and cursors')
+  assertPostDates(rendered)
+  assert.throws(
+    () => assertPostDates({thread: {replies: [{post: {...post, indexedAt: '2026-11-29T00:00:00.000Z'}}]}}),
+    /Post indexedAt differs from record.createdAt/,
   )
-  const post = {record: {createdAt: 'post time'}}
-  assert.deepEqual(normalize(post, {actorDids: new Set([did])}), post)
-  console.log(`PASS: ${first.records.size} seed record CIDs match and sort timestamps are unique`)
+  console.log(`PASS: ${first.records.size} seed record CIDs match, index wait covers every URI, and snapshot date checks pass`)
 }
 
 if (import.meta.main) await checkSeed()

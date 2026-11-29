@@ -30,6 +30,8 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
 
   const {data: profileView} = await agent.getProfile({actor: profile.did})
   assert(profileView.avatar && profileView.banner, 'Missing profile images')
+  assert.equal(profileView.createdAt, profile.createdAt, 'Profile creation date differs from the seed')
+  assert.equal(profileView.indexedAt, profile.createdAt, 'Profile index date differs from the seed')
   const {data: posts} = await agent.getAuthorFeed({
     actor: profile.did,
     filter: 'posts_no_replies',
@@ -76,7 +78,7 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
     assert(response.ok && response.headers.get('content-type')?.startsWith('image/'),
       `Local image response failed with HTTP ${response.status}`)
   }
-  return {
+  const answers = {
     timeline: [first, second],
     thread,
     threadV2,
@@ -87,21 +89,28 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
     searchPostsV2,
     searchActors,
   }
+  assertPostDates(answers)
+  return answers
 }
 
-/** Preserve response order and fixture content while removing known reset metadata. */
-export function normalize(value: unknown, fixtures: Pick<Fixtures, 'actorDids'>): unknown {
-  if (Array.isArray(value)) return value.map(item => normalize(item, fixtures))
+/** Check post views anywhere in the response, including nested replies and quotes. */
+export function assertPostDates(value: unknown): void {
+  if (value === null || typeof value !== 'object') return
+  const item = value as Record<string, unknown>
+  if (typeof item.uri === 'string' && /^at:\/\/[^/]+\/app\.bsky\.feed\.post\//.test(item.uri) &&
+      'author' in item && ('record' in item || 'value' in item)) {
+    const record = (item.record ?? item.value) as {createdAt?: unknown} | null | undefined
+    assert(typeof record?.createdAt === 'string', `Missing record.createdAt for ${item.uri}`)
+    assert.equal(item.indexedAt, record.createdAt, `Post indexedAt differs from record.createdAt for ${item.uri}`)
+  }
+  for (const child of Object.values(item)) assertPostDates(child)
+}
+
+/** Sort object keys for comparison while preserving every field and array order. */
+export function normalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalize)
   if (value === null || typeof value !== 'object') return value
 
   const record = value as Record<string, unknown>
-  const isFixtureActor = typeof record.did === 'string' &&
-    typeof record.handle === 'string' && fixtures.actorDids.has(record.did)
-  return Object.fromEntries(Object.keys(record).sort().map(key => {
-    const field = record[key]
-    if (key === 'indexedAt' || (key === 'createdAt' && isFixtureActor)) {
-      return [key, '<server timestamp>']
-    }
-    return [key, normalize(field, fixtures)]
-  }))
+  return Object.fromEntries(Object.keys(record).sort().map(key => [key, normalize(record[key])]))
 }

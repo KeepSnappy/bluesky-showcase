@@ -166,10 +166,12 @@ runs the offline seed check and two reset-and-capture passes, prints VM RAM and 
 per-seed duration, RSS and CPU time, diffs the normalized files, and restores
 the serving stack. The service journal and mode-0700 evidence directory
 retain the output. PASS requires byte equality of the normalized snapshots
-and successful restoration. The comparison keeps DIDs, URIs, CIDs, and both
-cursor fields. It masks only `indexedAt` (wall-clock AppView indexing time)
-and fixture actor `createdAt` (wall-clock PDS account creation time).
-Raw equality is reported separately.
+and successful restoration. Each reset waits for the seeded records in
+AppView, then aligns their index and sort timestamps with the record dates
+before the stack is ready. Profile records carry fixed 2025 creation dates.
+The verifier checks that every captured post's `indexedAt` equals its
+`record.createdAt`. Normalization sorts object keys and preserves every
+field and array order. Raw equality is reported separately.
 
 ~~~bash
 sudo /opt/showcase/current/showcase/vm/verify-on-vm.sh
@@ -179,7 +181,9 @@ sudo ls -lt /var/lib/showcase-evidence
 
 From the checkout root, run the seed check without PostgreSQL or Redis after
 installing the dev-env dependencies. It builds each seed record twice and
-checks its DAG-CBOR CID, rkey and sort timestamp.
+checks its DAG-CBOR CID, rkey and sort timestamp. It also checks that
+normalization preserves journey fields and that the snapshot check rejects
+a reply with a reset-time index date.
 
 ~~~bash
 node --experimental-strip-types showcase/seed/check-seed.ts

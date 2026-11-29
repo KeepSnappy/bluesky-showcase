@@ -45,20 +45,24 @@ export async function seed(network: TestNetwork) {
     readFile(new URL('../../assets/images/welcome-modal-bg.jpg', import.meta.url)),
   ])
   const actorDids = new Set<string>()
+  const indexedUris = {profile: [] as string[], follow: [] as string[], post: [] as string[]}
   let nextTime = EPOCH
 
   async function createUser(handle: string, displayName: string) {
     const {agent, did} = await createFixtureAccount(network, handle, FIXTURE_PASSWORD)
+    const createdAt = new Date(Date.UTC(2025, 0, 1, actorDids.size)).toISOString()
     actorDids.add(did)
     const avatarUpload = await agent.uploadBlob(avatar, {encoding: 'image/png'})
     const bannerUpload = await agent.uploadBlob(landscape, {encoding: 'image/jpeg'})
     await agent.upsertProfile(() => ({
       displayName,
       description: 'A fictional account from the Showcase field notebooks.',
+      createdAt,
       avatar: avatarUpload.data.blob,
       banner: bannerUpload.data.blob,
     }))
-    return {agent, did, landscape: bannerUpload.data.blob}
+    indexedUris.profile.push(`at://${did}/app.bsky.actor.profile/self`)
+    return {agent, did, createdAt, landscape: bannerUpload.data.blob}
   }
 
   const reader = await createUser(READER_HANDLE, 'Showcase Reader')
@@ -74,7 +78,7 @@ export async function seed(network: TestNetwork) {
   for (const author of authors.slice(0, 4)) {
     const ms = nextTime
     nextTime += 1_000
-    await reader.agent.com.atproto.repo.createRecord({
+    const {data: {uri}} = await reader.agent.com.atproto.repo.createRecord({
       repo: reader.did,
       collection: 'app.bsky.graph.follow',
       rkey: recordKey(ms),
@@ -84,6 +88,7 @@ export async function seed(network: TestNetwork) {
         createdAt: new Date(ms).toISOString(),
       },
     })
+    indexedUris.follow.push(uri)
   }
   await reader.agent.app.bsky.actor.putPreferences({
     preferences: [
@@ -112,6 +117,7 @@ export async function seed(network: TestNetwork) {
       rkey: recordKey(ms),
       record,
     })
+    indexedUris.post.push(uri)
     return {cid, uri}
   }
 
@@ -145,5 +151,5 @@ export async function seed(network: TestNetwork) {
   }
 
   await network.processAll(30_000)
-  return {reader, profile, root, actorDids}
+  return {reader, profile, root, actorDids, indexedUris}
 }
