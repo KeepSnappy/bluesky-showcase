@@ -54,6 +54,7 @@ import {RichText} from '#/components/RichText'
 import {SubtleHover} from '#/components/SubtleHover'
 import {Features, useAnalytics} from '#/analytics'
 import {useActorStatus} from '#/features/liveNow'
+import {IS_SHOWCASE} from '#/env'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {PostFeedReason} from './PostFeedReason'
@@ -521,7 +522,11 @@ let PostContent = ({
         additionalCauses={additionalPostAlerts}
       />
       {richText.text ? (
-        <View style={[a.mb_2xs]}>
+        <View
+          testID={
+            IS_SHOWCASE ? `feedPost-${new AtUri(post.uri).rkey}` : undefined
+          }
+          style={[a.mb_2xs]}>
           <RichText
             enableTags
             testID="postText"

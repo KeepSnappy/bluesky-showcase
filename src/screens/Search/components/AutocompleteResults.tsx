@@ -107,6 +107,7 @@ let SearchLinkCard = ({
   if (onPress) {
     return (
       <TouchableOpacity
+        testID="searchAutocompleteSubmit"
         onPress={onPress}
         accessibilityLabel={label}
         accessibilityHint="">

@@ -1,3 +1,4 @@
+// @ts-check
 import process from 'node:process'
 import {parseArgs} from 'node:util'
 
@@ -6,66 +7,96 @@ import {
   defineJourney,
   Driver,
   id,
-  idText,
+  navigate,
   platformOf,
+  scrollCycles,
   Session,
 } from '@keepsnappy/appium-driver'
 
 const app = {bundleId: 'xyz.blueskyweb.app', scheme: 'bluesky://'}
 const readyMs = 30_000
 const home = id('HomeScreen')
-const feed = 'followingFeedPage-feed'
+const feed = 'followingFeedPage-feed-flatlist'
 const feedPost = childOf(id('postText'), feed)
-const root = childOf(
-  idText(
-    'postText',
-    String.raw`The lumenfern field notebook is open\. What did you see on the trail\?`,
-  ),
-  feed,
-)
-const threadList = id('postThreadList')
+const feedFirst = childOf(id('feedPost-3lfiw5nzyq222'), feed)
+const oldestPost = id('feedPost-3lfiw3cp4c222')
+const rootPost = id('feedPost-3lfiw4ubzk222')
+const root = childOf(rootPost, feed)
+const thread = 'postThreadList'
+const threadList = id(thread)
 const threadBack = id('postThreadBackBtn')
-const threadAnchor = id('postThreadItem-by-lumenfern-studio.test')
-const threadAuthor = id('postThreadAuthorLink')
-const reply = id(
-  String.raw`postThreadItem-by-(cinder|drift|glass|moss|paper|quiet|saffron)-.*\.test`,
+const threadAnchor = childOf(
+  id('postThreadItem-by-lumenfern-studio.test'),
+  thread,
 )
-const profilePosts = 'profilePostsFeed'
-const profileMedia = 'profileMediaFeed'
+const threadAuthor = childOf(id('postThreadAuthorLink'), thread)
+const threadRow = childOf(id('postThreadItem-by-.+'), thread)
+const lastReply = childOf(
+  id(String.raw`postThreadItem-by-quiet-orchard\.test`),
+  thread,
+)
+const profilePosts = 'profilePostsFeed-flatlist'
+const profileMedia = 'profileMediaFeed-flatlist'
+const newestMediaPost = id('feedPost-3lfiw3n6si222')
 const search = id('searchScreenInput')
-const searchPost = childOf(id('postText'), 'searchPosts-top')
-const query = 'lumenfern'
+const searchResults = 'searchPosts-top'
+const searchPost = childOf(id('postText'), searchResults)
 const defaultResetUrl = 'http://127.0.0.1:1987/reset'
 
-/** @param {Session} t
- * @param {import('@keepsnappy/appium-driver').Selector} input
- * @param {string} value
- * @param {'search' | 'done'} action
- */
-async function submit(t, input, value, action) {
-  await t.tap(input)
+// The release declaration uses the driver's content hash for this module.
+// See JOURNEY_RELEASES.md for the affected steps on iOS and Android.
+
+/** @typedef {import('@keepsnappy/appium-driver').JourneyContext} JourneyContext */
+/** @typedef {import('@keepsnappy/appium-driver').Selector} Selector */
+
+/** @param {Session} t */
+async function signInReader(t) {
+  const password = process.env.SHOWCASE_READER_PASSWORD
+  if (!password)
+    throw new Error('Set SHOWCASE_READER_PASSWORD for reader setup')
+
+  await t.tap(id('signInButton'), readyMs)
+  const username = id('loginUsernameInput')
+  const passwordInput = id('loginPasswordInput')
+  const otherAccount = id('chooseAddAccountBtn')
+  await t.waitVisible(id('(?:chooseAddAccountBtn|loginUsernameInput)'), readyMs)
+  if (await t.isVisible(otherAccount)) await t.tap(otherAccount)
+  await t.tap(username)
+  await t.type(username, 'showcase-reader@example.invalid')
+  await t.tap(passwordInput)
   if (t.driver.platform.name === 'ios') {
-    await t.type(input, `${value}\n`)
+    await t.type(passwordInput, `${password}\n`)
   } else {
-    await t.type(input, value)
-    await t.driver.execute('mobile: performEditorAction', {action})
+    await t.type(passwordInput, password)
+    await t.driver.execute('mobile: performEditorAction', {action: 'done'})
   }
+  await t.waitVisible(feedPost, readyMs)
 }
 
-// Reset invalidates PDS sessions, so reset once before signing in on a fresh
-// installation. The measured repetitions all retain that reader session.
+/** @param {Session} t @param {JourneyContext} ctx */
+async function resetReader(t, ctx) {
+  // The reset replaces the PDS and invalidates its login tokens.
+  await t.openLink(app.scheme + 'settings')
+  const settings = 'settingsContent'
+  const signOut = childOf(id('settingsSignOut'), settings)
+  await t.swipeFromUntilVisible(id(settings), 'up', signOut, 8)
+  await t.tap(signOut)
+  await t.tap(childOf(id('confirmBtn'), 'confirmModal'))
+  await t.waitVisible(id('signInButton'), readyMs)
+  await prepareReader(t, ctx.args['reset-url'], ctx.fetch)
+}
+
 /** @param {Session} t
- * @param {string | boolean | undefined} resetArg
- * @param {import('@keepsnappy/appium-driver').FetchLike} fetchImpl
+ * @param {JourneyContext['args'][string]} resetArg
+ * @param {JourneyContext['fetch']} fetchImpl
  */
-async function prepareReader(t, resetArg, fetchImpl) {
+export async function prepareReader(t, resetArg, fetchImpl) {
+  if (!process.env.SHOWCASE_READER_PASSWORD)
+    throw new Error('Set SHOWCASE_READER_PASSWORD for reader setup')
   const resetUrl =
     typeof resetArg === 'string'
       ? resetArg
       : (process.env.SHOWCASE_RESET_URL ?? defaultResetUrl)
-  const password = process.env.SHOWCASE_READER_PASSWORD
-  if (!password)
-    throw new Error('Set SHOWCASE_READER_PASSWORD for reader setup')
   const response = await fetchImpl(resetUrl, {
     method: 'POST',
     headers: {'X-Showcase-Reset': '1'},
@@ -73,104 +104,145 @@ async function prepareReader(t, resetArg, fetchImpl) {
     signal: AbortSignal.timeout(120_000),
   })
   if (response.status !== 204) {
-    throw new Error(`Showcase fixture reset failed (HTTP ${response.status})`)
+    throw new Error(
+      'Showcase fixture reset failed (HTTP ' + response.status + ')',
+    )
   }
-  await t.tap(id('signInButton'), readyMs)
-  const username = id('loginUsernameInput')
-  await t.tap(username)
-  await t.type(username, 'showcase-reader@example.invalid')
-  await submit(t, id('loginPasswordInput'), password, 'done')
-  await t.waitVisible(feedPost, readyMs)
+  await signInReader(t)
 }
 
-// Read the list frame once. Holding the finger at its destination keeps
-// consecutive strokes from depending on momentum or backend lookup latency.
-/** @param {Session} t
- * @param {import('@keepsnappy/appium-driver').Selector} list
- * @param {number} count
+/**
+ * @param {Session} t
+ * @param {Selector} list
+ * @param {Selector} row
+ * @param {Selector} target
  */
-async function scroll(t, list, count, {from = 0.78, to = 0.24} = {}) {
-  const {rect} = await t.settledFrame(list, readyMs)
-  const safeBottom = await t.driver.safeBottomY()
-  const x = Math.round(rect.x + rect.width / 2)
-  const y = (/** @type {number} */ fraction) =>
-    Math.min(safeBottom, Math.round(rect.y + rect.height * fraction))
-  const start = {x, y: y(from)}
-  const end = {x, y: y(to)}
-  for (let stroke = 0; stroke < count; stroke++) {
-    await t.driver.stroke(start, [
-      {...end, ms: 500},
-      {...end, ms: 150},
-    ])
-  }
-}
-
-/** @param {Session} t */
-async function showcase(t) {
-  await t.step('feed.load', () => t.waitVisible(feedPost, readyMs))
-  await t.step('feed.scroll', async () => {
-    await scroll(t, id(`${feed}-flatlist`), 9)
-    await t.waitVisible(root, readyMs)
-  })
-  await t.step('open-thread', async () => {
-    await t.tap(root)
-    await t.waitVisible(threadAnchor, readyMs)
-  })
-  await t.step('thread.scroll', async () => {
-    await scroll(t, threadList, 7, {from: 0.75, to: 0.29})
-    await t.waitGone(threadAuthor, readyMs)
-    await t.waitVisible(reply, readyMs)
-    // Bring the root author back into view for the next tap.
-    await scroll(t, threadList, 8, {from: 0.29, to: 0.75})
-    await t.waitVisible(threadAuthor, readyMs)
-  })
-  await t.step('open-profile', async () => {
-    await t.tap(threadAuthor)
-    await t.waitVisible(childOf(id('postText'), profilePosts), readyMs)
-  })
-  await t.step('profile.scroll', () =>
-    scroll(t, id(`${profilePosts}-flatlist`), 3),
-  )
-  await t.step('tab-switch', async () => {
-    await t.tap(id('profilePager-selector-2'))
-    await t.waitVisible(childOf(id('postText'), profileMedia), readyMs)
-  })
-  await t.step('media.scroll', () =>
-    scroll(t, id(`${profileMedia}-flatlist`), 3),
-  )
-  await t.step('back-home', async () => {
-    await t.tap(id('profileCompactBackBtn'))
-    await t.tap(threadBack)
-    await t.waitVisible(feedPost, readyMs)
-  })
-  await t.step('open-search', async () => {
-    await t.tap(id('bottomBarSearchBtn'))
-    await t.waitVisible(search, readyMs)
-  })
-  await t.step('search.query', async () => {
-    await submit(t, search, query, 'search')
-    await t.waitVisible(searchPost, readyMs)
-  })
-  await t.step('open-result', async () => {
-    await t.tap(searchPost)
-    await t.waitVisible(threadAnchor, readyMs)
-  })
-  await t.step('back-home-2', async () => {
-    await t.tap(threadBack)
-    await t.tap(id('bottomBarHomeBtn'))
-    await t.waitVisible(feedPost, readyMs)
+async function navigateToRow(t, list, row, target) {
+  await navigate(t, list, 'end', {
+    row,
+    until: async () => Boolean(await t.driver.findShown(target, true)),
+    turnRound: true,
+    maxMs: readyMs,
+    label: target.id,
   })
 }
 
-export default defineJourney({
+/**
+ * Resolve a scoped row once, before the measured tap. Scoping would otherwise
+ * add a parent lookup to the tap, in addition to the step's two check polls.
+ * @param {Session} t
+ * @param {string} name
+ * @param {Selector} row
+ * @param {Selector} destination
+ */
+async function tapRow(t, name, row, destination) {
+  const [point] = await t.stableCentres([row], readyMs)
+  await t.step(
+    name,
+    () => t.tapAt(point),
+    () => t.waitAll([{shown: destination}], readyMs),
+  )
+}
+
+const journey = defineJourney({
   app,
   home,
   sessionName: 'Showcase (Appium)',
   options: {'reset-url': {type: 'string'}},
-  // The farm driver owns activation, the measured launch and flush for each run.
-  setup: (t, ctx) => prepareReader(t, ctx.args['reset-url'], ctx.fetch),
-  journeys: {showcase},
+  setup: signInReader,
+  beforeLaunch: resetReader,
+  journeys: {
+    async showcase(t) {
+      await t.step('feed.load', () => t.waitAll([{shown: feedPost}], readyMs))
+      await t.waitVisible(feedFirst, readyMs)
+      await scrollCycles(t, {
+        list: id(feed),
+        first: feedFirst,
+        lastPage: childOf(oldestPost, feed),
+        any: feedPost,
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'feed.scroll' : 'feed.top'),
+      })
+      await navigateToRow(t, id(feed), feedPost, root)
+      await tapRow(t, 'open-thread', root, threadList)
+      await t.waitVisible(threadAnchor, readyMs)
+      await scrollCycles(t, {
+        list: threadList,
+        first: threadAnchor,
+        lastPage: lastReply,
+        any: threadRow,
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'thread.scroll' : 'thread.top'),
+      })
+      await tapRow(t, 'open-profile', threadAuthor, id(profilePosts))
+      const firstPost = childOf(rootPost, profilePosts)
+      await t.waitVisible(firstPost, readyMs)
+      await scrollCycles(t, {
+        list: id(profilePosts),
+        first: firstPost,
+        lastPage: childOf(oldestPost, profilePosts),
+        any: childOf(id('postText'), profilePosts),
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'profile.scroll' : 'profile.top'),
+      })
+      await t.step(
+        'tab-switch',
+        () => t.tap(id('profilePager-selector-2')),
+        () => t.waitAll([{shown: id(profileMedia)}], readyMs),
+      )
+      const firstMedia = childOf(newestMediaPost, profileMedia)
+      await t.waitVisible(firstMedia, readyMs)
+      await scrollCycles(t, {
+        list: id(profileMedia),
+        first: firstMedia,
+        lastPage: childOf(oldestPost, profileMedia),
+        any: childOf(id('postText'), profileMedia),
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'media.scroll' : 'media.top'),
+      })
+      await t.navigation(async () => {
+        await t.tap(id('profileCompactBackBtn'))
+        await t.waitAll([{gone: id(profileMedia)}], readyMs)
+      })
+      await t.step(
+        'back-home',
+        () => t.tap(threadBack),
+        () => t.waitAll([{gone: threadList}], readyMs),
+      )
+      await t.step(
+        'open-search',
+        () => t.tap(id('bottomBarSearchBtn')),
+        () => t.waitAll([{shown: id('searchScreen')}], readyMs),
+      )
+      await t.navigation(async () => {
+        await t.tap(search)
+        await t.type(search, 'lumenfern')
+      })
+      await t.step(
+        'search.query',
+        () => t.tap(id('searchAutocompleteSubmit')),
+        () => t.waitAll([{shown: id(searchResults)}], readyMs),
+      )
+      await tapRow(t, 'open-result', searchPost, threadList)
+      await t.navigation(async () => {
+        await t.waitVisible(threadAnchor, readyMs)
+        await t.tap(threadBack)
+        await t.waitAll([{gone: threadList}], readyMs)
+      })
+      await t.step(
+        'back-home-2',
+        () => t.tap(id('bottomBarHomeBtn')),
+        () => t.waitAll([{shown: home}], readyMs),
+      )
+    },
+  },
 })
+
+export default journey
 
 // The local KeepSnappy command runner owns activation and flush. Forward the
 // same Session.step timestamps to its marker server after the journey ends.
@@ -244,7 +316,13 @@ async function runLocal() {
     if (values.prepare) {
       await prepareReader(t, values['reset-url'], fetch)
     } else {
-      await showcase(t)
+      await journey.journeys.showcase(t, {
+        args: {},
+        fetch,
+        journeys: ['showcase'],
+        repeat: 1,
+        tokens: {},
+      })
       t.marker('run:complete', 'end')
       await sendLocalMarkers(t.markers)
     }

@@ -120,7 +120,7 @@ export function SettingsScreen({}: Props) {
         </Layout.Header.Content>
         <Layout.Header.Slot />
       </Layout.Header.Outer>
-      <Layout.Content>
+      <Layout.Content testID="settingsContent">
         <SettingsList.Container>
           <AgeAssuranceDismissibleNotice style={[a.px_lg, a.pt_xs, a.pb_xl]} />
 
@@ -297,6 +297,7 @@ export function SettingsScreen({}: Props) {
           </SettingsList.LinkItem>
           <SettingsList.Divider />
           <SettingsList.PressableItem
+            testID="settingsSignOut"
             destructive
             onPress={() => signOutPromptControl.open()}
             label={l`Sign out`}>

@@ -13,7 +13,7 @@ import {
   Secp256k1Keypair,
   type TestNetwork,
 } from '../../dev-env/showcase-deps.ts'
-import {seed, THREAD_ROOT_RANK} from './seed.ts'
+import {PROFILE_HANDLE, seed, THREAD_ROOT_RANK} from './seed.ts'
 import {assertPostDates, normalize} from './snapshot.ts'
 
 const service = 'http://localhost:3000'
@@ -32,7 +32,8 @@ async function buildRecords(now: number) {
   const records = new Map<string, {uri: string; cid: string; timestamp: number}>()
   const timestamps = new Map<string, string>()
   const followed = new Set<string>()
-  const topLevelPosts: {uri: string; repo: string; timestamp: number}[] = []
+  const topLevelPosts: {uri: string; repo: string; timestamp: number; media: boolean}[] = []
+  const replies: {handle: string; timestamp: number}[] = []
   const rotation = await Secp256k1Keypair.create()
   const operations = new Map<string, PlcOperation>()
   const pds = {
@@ -140,14 +141,25 @@ async function buildRecords(now: number) {
         if (collection === 'app.bsky.feed.post') {
           if (record.reply) {
             assert(!followed.has(repo), 'A newer reply could resurface the root in Following')
+            replies.push({handle, timestamp})
           } else {
-            topLevelPosts.push({uri, repo, timestamp})
+            topLevelPosts.push({uri, repo, timestamp, media: Boolean(record.embed)})
           }
         }
         return Response.json({uri, cid})
       }
-      case '/xrpc/app.bsky.actor.putPreferences':
+      case '/xrpc/app.bsky.actor.putPreferences': {
+        const {preferences} = await request.json() as {preferences: Record<string, unknown>[]}
+        assert.deepEqual(
+          preferences.find(pref => pref.$type === 'app.bsky.actor.defs#threadViewPref'),
+          {
+            $type: 'app.bsky.actor.defs#threadViewPref',
+            sort: 'oldest',
+            prioritizeFollowedUsers: false,
+          },
+        )
         return new Response(null, {status: 200})
+      }
       default:
         throw new Error(`Unexpected seed request ${url.pathname}`)
     }
@@ -159,6 +171,18 @@ async function buildRecords(now: number) {
     const timeline = topLevelPosts.filter(({repo}) => followed.has(repo))
       .sort((a, b) => b.timestamp - a.timestamp)
     assert.equal(timeline[THREAD_ROOT_RANK - 1]?.uri, root.uri, 'Thread root moved in Following')
+    const profile = timeline.filter(({repo}) => handles.get(repo) === PROFILE_HANDLE)
+    const media = profile.filter(post => post.media)
+    for (const [posts, firstKey] of [
+      [timeline, '3lfiw5nzyq222'],
+      [profile, '3lfiw4ubzk222'],
+      [media, '3lfiw3n6si222'],
+    ] as const) {
+      assert.equal(posts[0]?.uri.split('/').at(-1), firstKey)
+      assert.equal(posts.at(-1)?.uri.split('/').at(-1), '3lfiw3cp4c222')
+    }
+    replies.sort((a, b) => a.timestamp - b.timestamp)
+    assert.equal(replies.at(-1)?.handle, 'quiet-orchard.test')
     return {handles, records}
   } finally {
     fetch.mock.restore()
