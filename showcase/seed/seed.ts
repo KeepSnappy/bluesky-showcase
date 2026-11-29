@@ -97,6 +97,12 @@ export async function seed(network: TestNetwork) {
         $type: 'app.bsky.actor.defs#savedFeedsPrefV2',
         items: [{id: 'showcase-following', type: 'timeline', value: 'following', pinned: true}],
       },
+      // Each reply has a distinct author, so the oldest-first thread has a fixed final row.
+      {
+        $type: 'app.bsky.actor.defs#threadViewPref',
+        sort: 'oldest',
+        prioritizeFollowedUsers: false,
+      },
     ],
   })
 

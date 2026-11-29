@@ -9,8 +9,8 @@ import {
   id,
   navigate,
   platformOf,
+  scrollCycles,
   Session,
-  topMeasured,
 } from '@keepsnappy/appium-driver'
 
 const app = {bundleId: 'xyz.blueskyweb.app', scheme: 'bluesky://'}
@@ -19,6 +19,7 @@ const home = id('HomeScreen')
 const feed = 'followingFeedPage-feed-flatlist'
 const feedPost = childOf(id('postText'), feed)
 const feedFirst = childOf(id('feedPost-3lfiw5nzyq222'), feed)
+const oldestPost = id('feedPost-3lfiw3cp4c222')
 const rootPost = id('feedPost-3lfiw4ubzk222')
 const root = childOf(rootPost, feed)
 const thread = 'postThreadList'
@@ -30,16 +31,13 @@ const threadAnchor = childOf(
 )
 const threadAuthor = childOf(id('postThreadAuthorLink'), thread)
 const threadRow = childOf(id('postThreadItem-by-.+'), thread)
-const reply = childOf(
-  id(
-    String.raw`postThreadItem-by-(cinder|drift|glass|moss|paper|quiet|saffron)-.*\.test`,
-  ),
+const lastReply = childOf(
+  id(String.raw`postThreadItem-by-quiet-orchard\.test`),
   thread,
 )
 const profilePosts = 'profilePostsFeed-flatlist'
 const profileMedia = 'profileMediaFeed-flatlist'
 const newestMediaPost = id('feedPost-3lfiw3n6si222')
-const oldestMediaPost = id('feedPost-3lfiw3cp4c222')
 const search = id('searchScreenInput')
 const searchResults = 'searchPosts-top'
 const searchPost = childOf(id('postText'), searchResults)
@@ -85,13 +83,21 @@ async function resetReader(t, ctx) {
   await t.tap(signOut)
   await t.tap(childOf(id('confirmBtn'), 'confirmModal'))
   await t.waitVisible(id('signInButton'), readyMs)
+  await prepareReader(t, ctx.args['reset-url'], ctx.fetch)
+}
 
-  const resetArg = ctx.args['reset-url']
+/** @param {Session} t
+ * @param {JourneyContext['args'][string]} resetArg
+ * @param {JourneyContext['fetch']} fetchImpl
+ */
+export async function prepareReader(t, resetArg, fetchImpl) {
+  if (!process.env.SHOWCASE_READER_PASSWORD)
+    throw new Error('Set SHOWCASE_READER_PASSWORD for reader setup')
   const resetUrl =
     typeof resetArg === 'string'
       ? resetArg
       : (process.env.SHOWCASE_RESET_URL ?? defaultResetUrl)
-  const response = await ctx.fetch(resetUrl, {
+  const response = await fetchImpl(resetUrl, {
     method: 'POST',
     headers: {'X-Showcase-Reset': '1'},
     redirect: 'error',
@@ -148,57 +154,55 @@ const journey = defineJourney({
   journeys: {
     async showcase(t) {
       await t.step('feed.load', () => t.waitAll([{shown: feedPost}], readyMs))
-      // The seeded root is far enough down Following for a measured return.
-      await navigateToRow(t, id(feed), feedPost, root)
-      await topMeasured(t, {
+      await t.waitVisible(feedFirst, readyMs)
+      await scrollCycles(t, {
         list: id(feed),
         first: feedFirst,
-        row: feedPost,
-        stepName: 'feed.scroll',
+        lastPage: childOf(oldestPost, feed),
+        any: feedPost,
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'feed.scroll' : 'feed.top'),
       })
       await navigateToRow(t, id(feed), feedPost, root)
       await tapRow(t, 'open-thread', root, threadList)
       await t.waitVisible(threadAnchor, readyMs)
-      await navigateToRow(t, threadList, threadRow, reply)
-      await topMeasured(t, {
+      await scrollCycles(t, {
         list: threadList,
         first: threadAnchor,
-        row: threadRow,
-        stepName: 'thread.scroll',
+        lastPage: lastReply,
+        any: threadRow,
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'thread.scroll' : 'thread.top'),
       })
       await tapRow(t, 'open-profile', threadAuthor, id(profilePosts))
-      const postsRow = childOf(id('postText'), profilePosts)
-      await t.waitVisible(postsRow, readyMs)
-      await navigateToRow(
-        t,
-        id(profilePosts),
-        postsRow,
-        childOf(oldestMediaPost, profilePosts),
-      )
-      await topMeasured(t, {
+      const firstPost = childOf(rootPost, profilePosts)
+      await t.waitVisible(firstPost, readyMs)
+      await scrollCycles(t, {
         list: id(profilePosts),
-        first: childOf(rootPost, profilePosts),
-        row: postsRow,
-        stepName: 'profile.scroll',
+        first: firstPost,
+        lastPage: childOf(oldestPost, profilePosts),
+        any: childOf(id('postText'), profilePosts),
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'profile.scroll' : 'profile.top'),
       })
       await t.step(
         'tab-switch',
         () => t.tap(id('profilePager-selector-2')),
         () => t.waitAll([{shown: id(profileMedia)}], readyMs),
       )
-      const mediaRow = childOf(id('postText'), profileMedia)
-      await t.waitVisible(mediaRow, readyMs)
-      await navigateToRow(
-        t,
-        id(profileMedia),
-        mediaRow,
-        childOf(oldestMediaPost, profileMedia),
-      )
-      await topMeasured(t, {
+      const firstMedia = childOf(newestMediaPost, profileMedia)
+      await t.waitVisible(firstMedia, readyMs)
+      await scrollCycles(t, {
         list: id(profileMedia),
-        first: childOf(newestMediaPost, profileMedia),
-        row: mediaRow,
-        stepName: 'media.scroll',
+        first: firstMedia,
+        lastPage: childOf(oldestPost, profileMedia),
+        any: childOf(id('postText'), profileMedia),
+        pages: [],
+        cycles: 1,
+        stepName: toward => (toward === 'end' ? 'media.scroll' : 'media.top'),
       })
       await t.navigation(async () => {
         await t.tap(id('profileCompactBackBtn'))
@@ -265,6 +269,7 @@ async function runLocal() {
       udid: {type: 'string'},
       hub: {type: 'string'},
       prepare: {type: 'boolean'},
+      'reset-url': {type: 'string'},
     }),
   })
   const platform = platformOf(
@@ -309,7 +314,7 @@ async function runLocal() {
     await driver.readGeometry()
     await t.activate()
     if (values.prepare) {
-      await signInReader(t)
+      await prepareReader(t, values['reset-url'], fetch)
     } else {
       await journey.journeys.showcase(t, {
         args: {},

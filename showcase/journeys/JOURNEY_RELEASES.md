@@ -1,5 +1,20 @@
 # Showcase journey releases
 
+## Version `1c84c6758342`
+
+Previous version `dcf207eb06de`. On iOS and Android, `feed.scroll`,
+`thread.scroll`, `profile.scroll`, and `media.scroll` measure three
+controlled flings toward the end. The new `feed.top`, `thread.top`,
+`profile.top`, and `media.top` steps measure the returns. Each list uses
+one driver `scrollCycles` cycle with its seeded first and last rows. The
+fixture sorts replies oldest first so Quiet Orchard is the final reply.
+
+Navigation finishes each leg outside its measurement window. The return
+keeps Agenci's F7 allowance from the 2026-11-29 18:35 ruling in
+`giga2-scratch/inbox/showcase.md` ([#2621](https://github.com/arekkubaczkowski/keepsnappy/issues/2621)).
+Same-series A/A and app-owner sign-off are pending the first measuring
+build and are required before pinning.
+
 ## Version `dcf207eb06de`
 
 Previous version `ef967fe8526a`. The measured windows for `feed.scroll`,

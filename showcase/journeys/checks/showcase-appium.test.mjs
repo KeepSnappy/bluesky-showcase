@@ -6,30 +6,48 @@ import {fileURLToPath} from 'node:url'
 
 import {journeyVersion, platformOf, TOP_STEP} from '@keepsnappy/appium-driver'
 
-import journey from '../showcase-appium.mjs'
+import journey, {prepareReader} from '../showcase-appium.mjs'
 
 const stepNames = [
   'feed.load',
   'feed.scroll',
+  'feed.top',
   'open-thread',
   'thread.scroll',
+  'thread.top',
   'open-profile',
   'profile.scroll',
+  'profile.top',
   'tab-switch',
   'media.scroll',
+  'media.top',
   'back-home',
   'open-search',
   'search.query',
   'open-result',
   'back-home-2',
 ]
-const firstRows = new Map([
-  ['feed.scroll', 'feedPost-3lfiw5nzyq222'],
-  ['thread.scroll', 'postThreadItem-by-lumenfern-studio.test'],
-  ['profile.scroll', 'feedPost-3lfiw4ubzk222'],
-  ['media.scroll', 'feedPost-3lfiw3n6si222'],
-])
-const journeyLookupBudget = 27
+const feed = 'followingFeedPage-feed-flatlist'
+const thread = 'postThreadList'
+const posts = 'profilePostsFeed-flatlist'
+const media = 'profileMediaFeed-flatlist'
+const oldestPost = 'feedPost-3lfiw3cp4c222'
+const rootPost = 'feedPost-3lfiw4ubzk222'
+const endpoints = {
+  [feed]: ['feedPost-3lfiw5nzyq222', oldestPost],
+  [thread]: [
+    'postThreadItem-by-lumenfern-studio.test',
+    'postThreadItem-by-quiet-orchard.test',
+  ],
+  [posts]: [rootPost, oldestPost],
+  [media]: ['feedPost-3lfiw3n6si222', oldestPost],
+}
+const scrollLists = {
+  feed,
+  thread,
+  profile: posts,
+  media,
+}
 const rowScopes = {
   'feedPost-3lfiw5nzyq222': ['followingFeedPage-feed-flatlist'],
   'feedPost-3lfiw4ubzk222': [
@@ -38,6 +56,7 @@ const rowScopes = {
   ],
   'feedPost-3lfiw3n6si222': ['profileMediaFeed-flatlist'],
   'feedPost-3lfiw3cp4c222': [
+    'followingFeedPage-feed-flatlist',
     'profilePostsFeed-flatlist',
     'profileMediaFeed-flatlist',
   ],
@@ -56,29 +75,49 @@ function traceSession(platform, firstShown) {
   const rect = {x: 0, y: 60, width: 400, height: 700}
   let now = 0
   let current
+  let navigating = false
+  let list = feed
+  const offsets = {[feed]: 0, [thread]: 0, [posts]: 0, [media]: 0}
 
-  function observe(selector) {
+  function count(kind, n = 1) {
+    if (current) {
+      current.lookups += n
+      current.lookupKinds.push(kind)
+    }
+  }
+
+  function observe(selector, kind = 'selector') {
     assert.equal(typeof selector.id, 'string', 'all selectors use testIDs')
     assert.equal(selector.text, undefined, 'all Showcase selectors use testIDs')
     const scopes = selector.id.startsWith('postThreadItem-by-')
       ? ['postThreadList']
       : rowScopes[selector.id]
     if (scopes) assert.ok(scopes.includes(selector.childOf), selector.id)
-    if (current) current.lookups += selector.childOf ? 2 : 1
+    count(kind, selector.childOf ? 2 : 1)
   }
 
-  function swipe() {
-    assert.ok(current, 'the fake has already arrived at all navigation targets')
-    current.gestures++
+  function visible(id, scope) {
+    if (!endpoints[scope]) return true
+    const [first, last] = endpoints[scope]
+    const exact = id.replaceAll('\\.', '.')
+    if (exact === first) return offsets[scope] === 0
+    if (exact === last) return offsets[scope] === 4
+    if (scope === feed && id === rootPost) return offsets[scope] === 1
+    return true
   }
 
-  function helperRead(kind) {
-    if (!current) return
-    assert.ok(firstRows.has(current.name), kind)
-    current.helperReads.push(kind)
+  function swipe(toward) {
+    assert.ok(current || navigating, 'gesture must be measured or in navigation')
+    if (current) current.gestures++
+    const delta = toward === 'end' ? 1 : firstShown && current ? -4 : -1
+    offsets[list] = Math.max(0, Math.min(4, offsets[list] + delta))
   }
 
   const session = {
+    defects: {navCatchUp: 0},
+    get navigating() {
+      return navigating
+    },
     get stepDepth() {
       return current ? 1 : 0
     },
@@ -86,61 +125,67 @@ function traceSession(platform, firstShown) {
       platform: platformOf(platform),
       log: [],
       findShown: async selector => {
-        helperRead('row')
-        if (!current) observe(selector)
-        return 'row'
+        observe(selector)
+        return visible(selector.id, selector.childOf) ? 'row' : null
       },
       findAll: async () => {
-        helperRead('rows')
+        count('rows')
         return ['row']
       },
       find: async (_using, value, parent) => {
-        assert.ok(parent, 'the first-row check is scoped under the list handle')
-        if (current && value.includes(firstRows.get(current.name))) {
+        assert.equal(parent, list, 'the row lookup is scoped under its list')
+        const [first, last] = endpoints[list]
+        const locator = value.replaceAll('\\', '')
+        if (current?.name.endsWith('.top') && locator.includes(first)) {
           assert.equal(current.gestures, 1, 'the first gesture is blind')
-          helperRead('first-row')
-          return 'first'
+          count('first-row')
+          return offsets[list] === 0 ? 'first' : null
         }
-        helperRead('row')
+        count('row')
+        if (locator.includes(last) && offsets[list] !== 4) return null
         return 'row'
       },
-      onScreen: async () => firstShown,
+      onScreen: async () => true,
       attribute: async () => 'row',
       cmd: async (method, path) => {
         assert.equal(method, 'GET')
         if (path === '/source') return '<hierarchy/>'
         assert.equal(path, '/element/row/rect')
-        helperRead('frame')
-        return {x: 0, y: current?.gestures ? 120 : 100, width: 300, height: 100}
+        return {x: 0, y: 100 + offsets[list] * 20, width: 300, height: 100}
       },
       sleep: async ms => {
-        helperRead('coast')
         now += ms
       },
       safeBottomY: async () => 760,
       density: async () => 1,
-      execute: async command => {
+      execute: async (command, options) => {
         if (command === 'mobile: performEditorAction') {
           events.push('submit-password')
           return
         }
         assert.equal(command, 'mobile: swipeGesture')
-        swipe()
+        swipe(options.direction === 'up' ? 'end' : 'top')
       },
-      drag: async (_from, _to, duration) => {
+      drag: async (from, to, duration) => {
         assert.equal(duration, 150)
-        swipe()
+        swipe(from.y > to.y ? 'end' : 'top')
+      },
+      stroke: async (from, moves) => {
+        assert.ok(navigating && !current)
+        swipe(from.y > moves.at(-1).y ? 'end' : 'top')
       },
     },
     now: () => now,
     ready: async () => {},
-    frameOf: async (_selector, el) => {
-      helperRead('list-frame')
-      return {el, rect}
-    },
+    frameOf: async (_selector, el) => ({el, rect}),
     navigation: async fn => {
       assert.equal(current, undefined, 'navigation must run outside a step')
-      await fn()
+      navigating = true
+      try {
+        await fn()
+      } finally {
+        navigating = false
+      }
     },
     step: async (name, action, check) => {
       current = {
@@ -149,9 +194,14 @@ function traceSession(platform, firstShown) {
         gestures: 0,
         checks: [],
         taps: [],
-        helperReads: [],
+        lookupKinds: [],
       }
       steps.push(current)
+      const [area, actionName] = name.split('.')
+      if (actionName === 'scroll' || actionName === 'top') {
+        list = scrollLists[area]
+        assert.equal(offsets[list], actionName === 'scroll' ? 0 : 4, name)
+      }
       await action()
       if (check) {
         await check()
@@ -160,25 +210,29 @@ function traceSession(platform, firstShown) {
       current = undefined
     },
     settledFrame: async (selector, timeout) => {
-      helperRead('settled-frame')
       assert.ok(Number.isFinite(timeout) && timeout > 0)
-      if (!current) observe(selector)
+      observe(selector, 'list-frame')
+      list = selector.id
       return {el: selector.id, rect}
     },
     stableCentres: async (selectors, timeout) => {
       assert.equal(current, undefined, 'resolve scoped rows before the marker')
       assert.ok(Number.isFinite(timeout) && timeout > 0)
-      for (const selector of selectors) observe(selector)
+      for (const selector of selectors) {
+        observe(selector)
+        assert.ok(visible(selector.id, selector.childOf), selector.id)
+      }
       return selectors.map(selector => ({x: 100, y: 200, target: selector.id}))
     },
     isVisible: async selector => {
       observe(selector)
-      return true
+      return visible(selector.id, selector.childOf)
     },
     waitVisible: async (selector, timeout = 10_000) => {
       assert.ok(Number.isFinite(timeout) && timeout > 0)
-      helperRead('list')
-      if (!current) observe(selector)
+      observe(selector, 'list')
+      if (endpoints[selector.id]) list = selector.id
+      assert.ok(visible(selector.id, selector.childOf), selector.id)
       return selector.id
     },
     waitAll: async (conditions, timeout) => {
@@ -186,6 +240,9 @@ function traceSession(platform, firstShown) {
       assert.ok(Number.isFinite(timeout) && timeout > 0)
       const [condition] = conditions
       observe(condition.shown ?? condition.gone)
+      if (condition.shown) {
+        assert.ok(visible(condition.shown.id, condition.shown.childOf))
+      }
       current?.checks.push(condition)
     },
     tap: async selector => {
@@ -242,7 +299,7 @@ test('text-selector reasons and forbidden waits, raw gestures and relaunches', (
     source.split('async showcase(t) {')[1].split('export default')[0],
     /\b(?:for|while)\s*\(/,
   )
-  assert.match(source, /\btopMeasured\(t, /)
+  assert.equal([...source.matchAll(/\bscrollCycles\(t, /g)].length, 4)
 })
 
 test('the driver content hash is declared for this version', () => {
@@ -275,41 +332,58 @@ for (const [platform, firstShown] of [
       stepNames,
     )
 
-    const softChecks = session.driver.log.filter(
-      entry => entry.cmd === 'fling-to-top',
-    )
+    const trace = session.driver.log
+    const softChecks = trace.filter(entry => entry.cmd === 'fling-to-top')
     assert.deepEqual(
       softChecks.map(entry => entry.looks),
       [1, 1, 1, 1],
     )
-    for (const {name, lookups, gestures, checks, taps, helperReads} of steps) {
-      assert.ok(lookups <= 3, `${name}: ${lookups} lookups`)
+    assert.deepEqual(
+      softChecks.map(entry => entry.relists),
+      Array(4).fill(firstShown ? 0 : 1),
+    )
+    const approaches = trace.filter(
+      entry => entry.cmd === 'nav' && entry.toward === 'end',
+    )
+    assert.equal(approaches.length, 5, 'the four list ends and the Following root')
+    assert.ok(approaches.every(entry => entry.arrived && entry.strokes > 0))
+    for (const {name, lookups, gestures, checks, taps, lookupKinds} of steps) {
       assert.ok(taps.length <= 1, name)
-      if (firstRows.has(name)) {
-        assert.equal(gestures, firstShown ? 1 : TOP_STEP.gestures, name)
-        assert.equal(lookups, 0, name)
-        assert.ok(helperReads.includes('first-row'), name)
+      if (name.endsWith('.scroll')) {
+        assert.equal(gestures, 3, name)
+        assert.equal(lookups, 2, name)
+        assert.ok(lookupKinds.includes('list-frame'), name)
         assert.equal(checks.length, 0, name)
-        assert.ok(helperReads.includes('settled-frame'), name)
+      } else if (name.endsWith('.top')) {
+        assert.equal(gestures, firstShown ? 1 : TOP_STEP.gestures, name)
+        assert.equal(lookups, (firstShown ? 1 : 3) + (platform === 'android' ? 2 : 0), name)
+        assert.equal(
+          lookupKinds.filter(kind => kind === 'first-row').length,
+          firstShown ? 1 : 2,
+          name,
+        )
+        assert.equal(
+          lookupKinds.filter(kind => kind === 'list').length,
+          firstShown ? 0 : 1,
+          name,
+        )
+        assert.equal(checks.length, 0, name)
       } else {
+        assert.ok(lookups <= 3, `${name}: ${lookups} lookups`)
         assert.equal(gestures, 0, name)
-        assert.equal(helperReads.length, 0, name)
         assert.equal(checks.length, name === 'feed.load' ? 1 : 2, name)
         assert.deepEqual(checks[0], checks.at(-1), name)
       }
     }
-    const total = steps.reduce(
-      (sum, step) => sum + step.lookups,
-      softChecks.length,
-    )
-    assert.ok(total <= journeyLookupBudget, `${total} lookups in the journey`)
+    const total = steps.reduce((sum, step) => sum + step.lookups, 0)
+    assert.ok(total <= 51, `${total} lookups in the journey`)
     t.diagnostic(
-      `${total} journey lookups including soft checks: ${steps.map(step => `${step.name}=${step.lookups + Number(firstRows.has(step.name))}`).join(', ')}`,
+      `${total} in-step lookups: ${steps.map(step => `${step.name}=${step.lookups}`).join(', ')}`,
     )
     t.diagnostic(
-      `Driver frame, row and coast operations: ${steps
-        .filter(step => firstRows.has(step.name))
-        .map(step => `${step.name}=${step.helperReads.join('/')}`)
+      `Measured scroll lookups: ${steps
+        .filter(step => step.gestures)
+        .map(step => `${step.name}=${step.lookupKinds.join('/')}`)
         .join(', ')}`,
     )
   })
@@ -349,4 +423,17 @@ test('beforeLaunch resets each iteration between sign-out and sign-in, and fails
   )
   assert.equal(events.includes('loginPasswordInput'), false)
   assert.deepEqual(steps, [])
+})
+
+test('local preparation resets the fixture before signing in on a fresh install', async () => {
+  const {session, events} = traceSession('android')
+  process.env.SHOWCASE_READER_PASSWORD = 'synthetic-test-password'
+  const resetUrl = 'http://local-fixture.invalid/reset'
+  await prepareReader(session, resetUrl, async (url, options) => {
+    assert.equal(url, resetUrl)
+    assert.equal(options.method, 'POST')
+    events.push('reset')
+    return {status: 204}
+  })
+  assert.deepEqual(events.slice(0, 2), ['reset', 'signInButton'])
 })
