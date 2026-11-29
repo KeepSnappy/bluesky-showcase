@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+digest=$(curl --fail --silent --show-error --noproxy '*' --connect-timeout 2 --max-time 5 \
+  -H 'Metadata-Flavor: Google' \
+  http://169.254.169.254/computeMetadata/v1/instance/attributes/showcase-sha256)
+if [[ ! $digest =~ ^[a-f0-9]{64}$ ||
+      ! -d /opt/showcase/current ||
+      $(readlink /opt/showcase/current) != "/opt/showcase/releases/$digest" ]]; then
+  echo '/opt/showcase/current does not match metadata' >&2
+  exit 1
+fi
+printf '%s\n' "$digest"

@@ -5,5 +5,17 @@ if (( EUID != 0 )); then
   echo "Run with sudo on the Showcase VM." >&2
   exit 1
 fi
-exec flock --nonblock --conflict-exit-code 75 /run/lock/showcase.lock \
-  systemctl restart showcase-stack.service
+# Serialize resets with verification, independently of the installer.
+exec 8>/run/lock/showcase-operation.lock
+flock -n 8 || exit 75
+for unit in google-startup-scripts.service showcase-install.service; do
+  state=$(systemctl show --property=ActiveState --value "$unit")
+  case "$state" in
+    inactive|failed) ;;
+    *) echo "$unit is still pending ($state)" >&2; exit 75 ;;
+  esac
+done
+# An in-place install can run outside the Google startup unit. Probe its lock
+# and release it before asking systemd to run a restart that pulls the installer.
+flock --nonblock --conflict-exit-code 75 /run/lock/showcase.lock true
+exec systemctl restart showcase-stack.service

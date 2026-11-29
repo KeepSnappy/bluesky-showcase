@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( EUID != 0 || $# != 0 )); then
+  echo 'Run sudo showcase-ready on the Showcase VM.' >&2
+  exit 2
+fi
+
+for unit in google-startup-scripts.service showcase-install.service; do
+  state=$(systemctl show --property=ActiveState --value "$unit")
+  case "$state" in
+    inactive|failed) ;;
+    *) echo "$unit is still pending ($state)" >&2; exit 1 ;;
+  esac
+done
+digest=$(/usr/local/sbin/showcase-check-digest)
+
+if ! systemctl is-active --quiet showcase-stack.service; then
+  echo 'showcase-stack.service is not active' >&2
+  exit 1
+fi
+if ! status=$(curl --fail --silent --show-error --noproxy '*' --connect-timeout 2 --max-time 5 \
+  --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/xrpc/com.atproto.server.describeServer) ||
+  [[ $status != 200 ]]; then
+  echo 'Loopback describeServer did not return HTTP 200' >&2
+  exit 1
+fi
+printf 'Showcase ready at digest %s\n' "$digest"
