@@ -134,7 +134,7 @@ done
 
 If certificate issuance is still pending after the firewall opens, check
 `sudo journalctl -b -u caddy.service` and confirm DNS and firewall reachability. TLS issuance and
-renewal require that the scheduled VM is up.
+renewal happen only while the VM runs; Caddy renews on start when the certificate is within 30 days of expiry, so allow for it in the first session after a long stop.
 
 ### Public route list
 
