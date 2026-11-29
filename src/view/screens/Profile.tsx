@@ -487,6 +487,7 @@ function ProfileScreenLoaded({
           ? ({headerHeight, isFocused, scrollElRef}) => (
               <ProfileFeedSection
                 ref={postsSectionRef}
+                testID="profilePostsFeed"
                 feed={`author|${profile.did}|posts_and_author_threads`}
                 headerHeight={headerHeight}
                 isFocused={isFocused}
@@ -529,6 +530,7 @@ function ProfileScreenLoaded({
           ? ({headerHeight, isFocused, scrollElRef}) => (
               <ProfileFeedSection
                 ref={mediaSectionRef}
+                testID="profileMediaFeed"
                 feed={`author|${profile.did}|posts_with_media`}
                 headerHeight={headerHeight}
                 isFocused={isFocused}

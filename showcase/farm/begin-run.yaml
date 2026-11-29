@@ -1,0 +1,8 @@
+# Arm the dormant SDK in the running process. The journey relaunches to measure.
+appId: xyz.blueskyweb.app
+---
+- runScript:
+    file: next-token.js
+    env:
+      JOURNEY: ${JOURNEY}
+- openLink: bluesky://devtools/keepsnappy?activate=1&${output.keepsnappyLinkArgs}&runToken=${output.keepsnappyToken}

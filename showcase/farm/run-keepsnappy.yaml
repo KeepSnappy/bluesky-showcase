@@ -1,0 +1,20 @@
+# The runner overlays tokens.js for this upload. Keep times aligned with keepsnappy.yml.
+appId: xyz.blueskyweb.app
+---
+- runScript: tokens.js
+- runFlow: setup-reader.yaml
+- repeat:
+    times: 5
+    commands:
+      - runFlow: {file: begin-run.yaml, env: {JOURNEY: feed-scroll}}
+      - runFlow: ../journeys/feed-scroll.yaml
+      - runFlow: end-run.yaml
+      - runFlow: {file: begin-run.yaml, env: {JOURNEY: open-thread}}
+      - runFlow: ../journeys/open-thread.yaml
+      - runFlow: end-run.yaml
+      - runFlow: {file: begin-run.yaml, env: {JOURNEY: profile-tabs}}
+      - runFlow: ../journeys/profile-tabs.yaml
+      - runFlow: end-run.yaml
+      - runFlow: {file: begin-run.yaml, env: {JOURNEY: search}}
+      - runFlow: ../journeys/search.yaml
+      - runFlow: end-run.yaml

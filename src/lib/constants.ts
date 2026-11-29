@@ -2,7 +2,14 @@ import {type Insets, Platform} from 'react-native'
 import {type Service} from '@atproto/lex'
 import {api} from '@bsky/sdk'
 
-import {BLUESKY_PROXY_DID, CHAT_PROXY_DID, IS_DEV, MOD_PROXY_DID} from '#/env'
+import {
+  BLUESKY_PROXY_DID,
+  CHAT_PROXY_DID,
+  IS_DEV,
+  MOD_PROXY_DID,
+  SHOWCASE_APPVIEW,
+  SHOWCASE_PDS,
+} from '#/env'
 import {type app} from '#/lexicons'
 
 export const LOCAL_DEV_SERVICE =
@@ -10,8 +17,9 @@ export const LOCAL_DEV_SERVICE =
 export const STAGING_SERVICE = 'https://staging.bsky.dev'
 export const BSKY_SERVICE = 'https://bsky.social'
 export const BSKY_SERVICE_DID = 'did:web:bsky.social'
-export const PUBLIC_BSKY_SERVICE = 'https://public.api.bsky.app'
-export const DEFAULT_SERVICE = BSKY_SERVICE
+export const PUBLIC_BSKY_SERVICE =
+  SHOWCASE_APPVIEW ?? 'https://public.api.bsky.app'
+export const DEFAULT_SERVICE = SHOWCASE_PDS ?? BSKY_SERVICE
 const HELP_DESK_LANG = 'en-us'
 export const HELP_DESK_URL = `https://blueskyweb.zendesk.com/hc/${HELP_DESK_LANG}`
 export const CHAT_SERVICE = 'https://api.bsky.chat'
@@ -243,12 +251,13 @@ export const urls = {
   },
 }
 
-export const PUBLIC_APPVIEW = 'https://api.bsky.app'
+export const PUBLIC_APPVIEW = SHOWCASE_APPVIEW ?? 'https://api.bsky.app'
 export const PUBLIC_APPVIEW_DID = 'did:web:api.bsky.app'
 export const PUBLIC_STAGING_APPVIEW_DID = 'did:web:api.staging.bsky.dev'
 
 export const DEV_ENV_APPVIEW =
-  process.env.EXPO_PUBLIC_DEV_ENV_APPVIEW_URL || 'http://localhost:2584'
+  SHOWCASE_APPVIEW ??
+  (process.env.EXPO_PUBLIC_DEV_ENV_APPVIEW_URL || 'http://localhost:2584')
 
 // temp hack for e2e - esb
 export const BLUESKY_PROXY_HEADER = {

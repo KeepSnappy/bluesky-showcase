@@ -10,7 +10,7 @@ import {
   makeRecordUri,
 } from '#/lib/strings/url-helpers'
 import {usePreferencesQuery} from '#/state/queries/preferences'
-import {IS_DEV, LIVE_EVENTS_URL} from '#/env'
+import {IS_DEV, IS_SHOWCASE, LIVE_EVENTS_URL} from '#/env'
 import {useLiveEventPreferences} from '#/features/liveEvents/preferences'
 import {type LiveEventsWorkerResponse} from '#/features/liveEvents/types'
 import {useDevMode} from '#/storage/hooks/dev-mode'
@@ -23,6 +23,7 @@ export const DEFAULT_LIVE_EVENTS = {
 }
 
 async function fetchLiveEvents(): Promise<LiveEventsWorkerResponse | null> {
+  if (IS_SHOWCASE) return DEFAULT_LIVE_EVENTS
   try {
     const res = await fetch(`${LIVE_EVENTS_URL}/config`)
     if (!res.ok) return null

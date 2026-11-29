@@ -555,7 +555,7 @@ export function PostThread({uri}: {uri: string}) {
   return (
     <PostThreadContextProvider context={thread.context}>
       <Layout.Header.Outer headerRef={headerRef}>
-        <Layout.Header.BackButton />
+        <Layout.Header.BackButton testID="postThreadBackBtn" />
         <Layout.Header.Content>
           <Layout.Header.TitleText>
             <Trans context="description">Post</Trans>

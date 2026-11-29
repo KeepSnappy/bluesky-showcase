@@ -27,6 +27,7 @@ import {type SectionRef} from './types'
 
 interface FeedSectionProps {
   ref?: React.Ref<SectionRef>
+  testID?: string
   feed: FeedDescriptor
   headerHeight: number
   isFocused: boolean
@@ -41,6 +42,7 @@ interface FeedSectionProps {
 
 export function ProfileFeedSection({
   ref,
+  testID = 'postsFeed',
   feed,
   headerHeight,
   isFocused,
@@ -98,7 +100,7 @@ export function ProfileFeedSection({
   return (
     <View>
       <PostFeed
-        testID="postsFeed"
+        testID={testID}
         enabled={isFocused}
         feed={feed}
         scrollElRef={scrollElRef}

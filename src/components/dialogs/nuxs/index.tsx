@@ -32,6 +32,7 @@ import {
 import {isSnoozed, snooze, unsnooze} from '#/components/dialogs/nuxs/snoozing'
 import {type EnabledCheckProps} from '#/components/dialogs/nuxs/utils'
 import {useAnalytics} from '#/analytics'
+import {IS_SHOWCASE} from '#/env'
 import {useGeolocation} from '#/geolocation'
 import {type app} from '#/lexicons'
 
@@ -78,6 +79,7 @@ export function NuxDialogs() {
   const onboardingActive = useOnboardingState().isActive
 
   const isLoading =
+    IS_SHOWCASE ||
     onboardingActive ||
     !currentAccount ||
     !preferences ||

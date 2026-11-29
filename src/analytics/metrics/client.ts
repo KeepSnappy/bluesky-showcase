@@ -53,6 +53,7 @@ export class MetricsClient<M extends Record<string, any>> {
     payload: M[E],
     metadata: Record<string, any> = {},
   ) {
+    if (env.IS_SHOWCASE) return
     this.start()
 
     const e: Event<M> = {

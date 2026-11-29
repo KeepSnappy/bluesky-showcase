@@ -66,7 +66,7 @@ import * as Layout from '#/components/Layout'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {IS_NATIVE, IS_WEB} from '#/env'
+import {IS_NATIVE, IS_SHOWCASE, IS_WEB} from '#/env'
 import {account, useStorage} from '#/storage'
 import type * as bsky from '#/types/bsky'
 import {AdvancedSearchDialog} from './components/AdvancedSearchDialog'
@@ -178,7 +178,7 @@ export function SearchScreenShell({
 
   const updateSearchHistory = useCallback(
     (q: string, searchFilters: SearchFilters = {}) => {
-      if (!q) return
+      if (IS_SHOWCASE || !q) return
       /*
        * Store the query plus any advanced-search filters. Term-only searches
        * serialize to a plain string (back-compatible with existing history);
@@ -751,7 +751,7 @@ let SearchScreenInner = ({
       headerHeight={headerHeight}
       onPageSelected={onPageSelected}
     />
-  ) : hasSession ? (
+  ) : hasSession && !IS_SHOWCASE ? (
     <Explore focusSearchInput={focusSearchInput} headerHeight={headerHeight} />
   ) : (
     <Layout.Center>

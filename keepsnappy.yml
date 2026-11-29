@@ -1,0 +1,9 @@
+app:
+  bundle_id: xyz.blueskyweb.app
+  wait_for_activation: true
+repetitions: 5
+flows:
+  runner: maestro
+  paths:
+    - showcase/journeys/*.yaml
+  tags: [showcase]

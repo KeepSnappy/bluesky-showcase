@@ -10,7 +10,9 @@ import {
 
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useAppviewClient} from '#/state/session'
+import {getPublicAppviewClient} from '#/state/session/clients'
 import {type SearchFilters} from '#/screens/Search/searchParams'
+import {IS_SHOWCASE} from '#/env'
 import {app} from '#/lexicons'
 import {
   appendFromMe,
@@ -45,7 +47,8 @@ export function useSearchPostsV2Query({
   enabled?: boolean
   filters?: SearchFilters
 }) {
-  const client = useAppviewClient()
+  const appviewClient = useAppviewClient()
+  const client = IS_SHOWCASE ? getPublicAppviewClient() : appviewClient
   const moderationOpts = useModerationOpts()
   const selectArgs = useMemo(
     () => ({
@@ -87,7 +90,7 @@ export function useSearchPostsV2Query({
         filters,
       ) as app.bsky.feed.searchPostsV2.$Params
       const finalQuery = appendFromMe(q, filters?.from === 'me')
-      return await client.call(app.bsky.feed.searchPostsV2, {
+      const params = {
         ...builtFilters,
         query: finalQuery,
         limit: 25,
@@ -96,9 +99,15 @@ export function useSearchPostsV2Query({
          * v2 calls the recency sort 'recent'; the rest of the app still uses
          * the v1 'latest' label.
          */
-        sort: sort === 'latest' ? 'recent' : sort,
+        sort: sort === 'latest' ? ('recent' as const) : sort,
         allTime: true,
-      })
+      }
+      // The fixture PDS drops the V2 override header. The fixture query fits
+      // in one page, which the AppView can serve without viewer credentials.
+      const options = IS_SHOWCASE
+        ? {headers: {'x-bsky-search-v2-override': 'showcase-local-search'}}
+        : undefined
+      return await client.call(app.bsky.feed.searchPostsV2, params, options)
     },
     initialPageParam: undefined,
     getNextPageParam: lastPage => lastPage.cursor,
