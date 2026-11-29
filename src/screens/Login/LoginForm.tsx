@@ -29,7 +29,7 @@ import {Envelope_Stroke2_Corner0_Rounded as EmailIcon} from '#/components/icons/
 import {createStaticClick, InlineLinkText} from '#/components/Link'
 import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
-import {IS_IOS, IS_NATIVE} from '#/env'
+import {IS_IOS, IS_NATIVE, SHOWCASE_PDS} from '#/env'
 import {type com} from '#/lexicons'
 import {ConfirmHostingProviderDialog} from './components/ConfirmHostingProviderDialog'
 import {HostingProviderDialog} from './components/HostingProviderDialog'
@@ -251,6 +251,7 @@ export const LoginForm = ({
     const isKnownAccount =
       did != null && accounts.some(account => account.did === did)
     const needsConfirmation =
+      service !== SHOWCASE_PDS &&
       !isBlueskyHostedUrl(service) &&
       hostingProvider.state.status !== 'overridden' &&
       !isKnownAccount

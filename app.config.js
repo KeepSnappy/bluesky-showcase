@@ -23,6 +23,24 @@ module.exports = function (_config) {
   const IS_E2E = process.env.EXPO_PUBLIC_ENV === 'e2e'
   const IS_SHOWCASE = process.env.EXPO_PUBLIC_SHOWCASE === '1'
   const IS_DEV = !IS_TESTFLIGHT && !IS_PRODUCTION
+  let showcaseUsesHttp = false
+  if (IS_SHOWCASE) {
+    for (const name of [
+      'EXPO_PUBLIC_SHOWCASE_PDS',
+      'EXPO_PUBLIC_SHOWCASE_APPVIEW',
+    ]) {
+      const value = process.env[name]
+      if (!value || !/^https?:\/\//.test(value)) {
+        throw new Error(`${name} must be an HTTP(S) URL for a Showcase build`)
+      }
+      showcaseUsesHttp ||= new URL(value).protocol === 'http:'
+    }
+    if (!process.env.EXPO_PUBLIC_BLUESKY_PROXY_DID?.startsWith('did:')) {
+      throw new Error(
+        'Set EXPO_PUBLIC_BLUESKY_PROXY_DID to the fixture AppView DID',
+      )
+    }
+  }
 
   const ASSOCIATED_DOMAINS = [
     'applinks:bsky.app',
@@ -74,6 +92,9 @@ module.exports = function (_config) {
         },
         icon: IOS_ICON_FILE,
         infoPlist: {
+          ...(showcaseUsesHttp
+            ? {NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}}
+            : {}),
           UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait'],
           'UISupportedInterfaceOrientations~ipad': [
             'UIInterfaceOrientationPortrait',
@@ -135,7 +156,7 @@ module.exports = function (_config) {
             'zh-Hant',
           ],
         },
-        associatedDomains: ASSOCIATED_DOMAINS,
+        associatedDomains: IS_SHOWCASE ? [] : ASSOCIATED_DOMAINS,
         entitlements: {
           'com.apple.developer.kernel.increased-memory-limit': true,
           'com.apple.developer.kernel.extended-virtual-addressing': true,
@@ -206,27 +227,29 @@ module.exports = function (_config) {
         googleServicesFile: './google-services.json',
         package: 'xyz.blueskyweb.app',
         blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
-        intentFilters: [
-          {
-            action: 'VIEW',
-            autoVerify: true,
-            data: [
+        intentFilters: IS_SHOWCASE
+          ? []
+          : [
               {
-                scheme: 'https',
-                host: 'bsky.app',
+                action: 'VIEW',
+                autoVerify: true,
+                data: [
+                  {
+                    scheme: 'https',
+                    host: 'bsky.app',
+                  },
+                  ...(IS_DEV
+                    ? [
+                        {
+                          scheme: 'http',
+                          host: 'localhost:19006',
+                        },
+                      ]
+                    : []),
+                ],
+                category: ['BROWSABLE', 'DEFAULT'],
               },
-              ...(IS_DEV
-                ? [
-                    {
-                      scheme: 'http',
-                      host: 'localhost:19006',
-                    },
-                  ]
-                : []),
             ],
-            category: ['BROWSABLE', 'DEFAULT'],
-          },
-        ],
       },
       web: {
         bundler: 'metro',
@@ -248,12 +271,19 @@ module.exports = function (_config) {
         checkAutomatically: 'NEVER',
       },
       plugins: [
-        ['@keepsnappy/react-native', {measureFromLaunch: true, renderTimes: true}],
+        [
+          '@keepsnappy/react-native',
+          {
+            measureFromLaunch: true,
+            renderTimes: true,
+            waitForActivation: IS_SHOWCASE,
+          },
+        ],
         [
           'expo-dev-client',
           {
             toolsButton: false,
-            ...(IS_E2E
+            ...(IS_E2E || IS_SHOWCASE
               ? {
                   launchMode: 'most-recent',
                   skipOnboarding: true,
@@ -358,12 +388,14 @@ module.exports = function (_config) {
          * before Sentry so its plugins block is prepended after Sentry's apply
          * statement and remains at the top, as required by Gradle.
          */
-        [
-          '@bitdrift/react-native',
-          {
-            networkInstrumentation: true,
-          },
-        ],
+        ...(!IS_SHOWCASE
+          ? [
+              /** @type {[string, any]} */ ([
+                '@bitdrift/react-native',
+                {networkInstrumentation: true},
+              ]),
+            ]
+          : []),
         ...(USE_SENTRY
           ? [
               /** @type {[string, any]} */ ([
@@ -396,6 +428,7 @@ module.exports = function (_config) {
               ],
             },
             android: {
+              ...(showcaseUsesHttp ? {usesCleartextTraffic: true} : {}),
               compileSdkVersion: 37,
               targetSdkVersion: 36,
               buildToolsVersion: '37.0.0',

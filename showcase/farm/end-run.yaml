@@ -1,0 +1,11 @@
+# Require the SDK to acknowledge upload before advancing to the next token.
+appId: xyz.blueskyweb.app
+---
+- openLink: bluesky://devtools/keepsnappy?flush=1&activate=0
+- extendedWaitUntil:
+    visible:
+      id: keepsnappy.flushed
+    timeout: 345000
+- assertVisible:
+    id: keepsnappy.flushed
+    text: ok

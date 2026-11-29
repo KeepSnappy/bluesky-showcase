@@ -1,7 +1,7 @@
 import {createContext, useContext} from 'react'
 import {QueryClient, useQuery} from '@tanstack/react-query'
 
-import {APP_CONFIG_URL} from '#/env'
+import {APP_CONFIG_URL, IS_SHOWCASE} from '#/env'
 
 const qc = new QueryClient()
 const appConfigQueryKey = ['app-config']
@@ -29,6 +29,7 @@ export const DEFAULT_APP_CONFIG_RESPONSE: AppConfigResponse = {
 let fetchAppConfigPromise: Promise<AppConfigResponse> | undefined
 
 async function fetchAppConfig(): Promise<AppConfigResponse | null> {
+  if (IS_SHOWCASE) return DEFAULT_APP_CONFIG_RESPONSE
   try {
     if (!fetchAppConfigPromise) {
       fetchAppConfigPromise = (async () => {

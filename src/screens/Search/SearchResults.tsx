@@ -432,6 +432,7 @@ let SearchScreenPostResults = ({
         <>
           {posts.length ? (
             <List
+              testID={`searchPosts-${sort ?? 'top'}`}
               data={items}
               renderItem={({
                 item,

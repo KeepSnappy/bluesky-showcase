@@ -16,7 +16,7 @@ import {isNetworkError} from '#/lib/strings/errors'
 import {type SessionAccount, usePdsClient, useSession} from '#/state/session'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
-import {IS_DEV, IS_NATIVE} from '#/env'
+import {IS_DEV, IS_NATIVE, IS_SHOWCASE} from '#/env'
 import {app} from '#/lexicons'
 
 /**
@@ -157,7 +157,7 @@ export function useGetAndRegisterPushToken() {
     }: {
       isAgeRestricted?: boolean
     } = {}) => {
-      if (!IS_NATIVE || IS_DEV) return
+      if (!IS_NATIVE || IS_DEV || IS_SHOWCASE) return
 
       /**
        * This will also fire the listener added via `addPushTokenListener`. That
@@ -205,7 +205,7 @@ export function useNotificationsRegistration() {
      * We want this to init right away _after_ we have a logged in user, and
      * _after_ we've loaded their age assurance state.
      */
-    if (!currentAccount) return
+    if (IS_SHOWCASE || !currentAccount) return
 
     notyLogger.debug(`useNotificationsRegistration`)
 
@@ -259,6 +259,7 @@ export function useRequestNotificationsPermission() {
   return async (
     context: 'StartOnboarding' | 'AfterOnboarding' | 'Login' | 'Home',
   ) => {
+    if (IS_SHOWCASE) return
     const permissions = await Notifications.getPermissionsAsync()
 
     if (

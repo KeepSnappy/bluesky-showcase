@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react'
 import {EventEmitter} from 'eventemitter3'
 
 import {networkRetry} from '#/lib/async/retry'
+import {IS_SHOWCASE} from '#/env'
 import {
   FALLBACK_GEOLOCATION_SERVICE_RESPONSE,
   GEOLOCATION_SERVICE_URL,
@@ -28,6 +29,7 @@ const onGeolocationServiceResponseUpdate = (
 async function fetchGeolocationServiceData(
   url: string,
 ): Promise<Geolocation | undefined> {
+  if (IS_SHOWCASE) return FALLBACK_GEOLOCATION_SERVICE_RESPONSE
   if (debug.enabled) return debug.resolve(debug.geolocation)
   const res = await fetch(url)
   if (!res.ok) {

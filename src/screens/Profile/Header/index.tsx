@@ -190,7 +190,11 @@ const MinimalHeader = memo(function MinimalHeader({
         animatedStyle,
       ]}>
       <Header.Outer noBottomBorder>
-        {hideBackButton ? <Header.MenuButton /> : <Header.BackButton />}
+        {hideBackButton ? (
+          <Header.MenuButton />
+        ) : (
+          <Header.BackButton testID="profileCompactBackBtn" />
+        )}
         <Header.Content align="left">
           {moderationOpts ? (
             <ProfileCard.Name

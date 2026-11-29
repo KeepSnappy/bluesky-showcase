@@ -31,6 +31,14 @@ export const IS_DEV = __DEV__
  */
 export const IS_E2E = ENV === 'e2e'
 
+export const IS_SHOWCASE = process.env.EXPO_PUBLIC_SHOWCASE === '1'
+export const SHOWCASE_PDS = IS_SHOWCASE
+  ? process.env.EXPO_PUBLIC_SHOWCASE_PDS
+  : undefined
+export const SHOWCASE_APPVIEW = IS_SHOWCASE
+  ? process.env.EXPO_PUBLIC_SHOWCASE_APPVIEW
+  : undefined
+
 /**
  * Indicates whether the app is `__DEV__` or TestFlight
  */
@@ -104,7 +112,9 @@ export const GROWTHBOOK_CLIENT_KEY: string =
 /**
  * Sentry DSN for telemetry
  */
-export const SENTRY_DSN: string | undefined = process.env.EXPO_PUBLIC_SENTRY_DSN
+export const SENTRY_DSN: string | undefined = IS_SHOWCASE
+  ? undefined
+  : process.env.EXPO_PUBLIC_SENTRY_DSN
 
 /**
  * Sentry release name. Sentry only compares releases by version when they're
@@ -119,8 +129,9 @@ export const SENTRY_RELEASE = `xyz.blueskyweb.app@${RELEASE_VERSION}`
 /**
  * Bitdrift API key. If undefined, Bitdrift should be disabled.
  */
-export const BITDRIFT_API_KEY: string | undefined =
-  process.env.EXPO_PUBLIC_BITDRIFT_API_KEY
+export const BITDRIFT_API_KEY: string | undefined = IS_SHOWCASE
+  ? undefined
+  : process.env.EXPO_PUBLIC_BITDRIFT_API_KEY
 
 /**
  * GCP project ID which is required for native device attestation. On web, this

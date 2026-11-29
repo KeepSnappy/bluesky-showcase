@@ -1,0 +1,26 @@
+# Restores the seed reader's session and scrolls the Following feed.
+appId: xyz.blueskyweb.app
+name: Scroll Following
+tags: [showcase]
+---
+- launchApp:
+    stopApp: true
+    permissions:
+      notifications: deny
+- extendedWaitUntil:
+    visible:
+      id: postText
+      childOf:
+        id: followingFeedPage-feed
+    timeout: 30000
+- repeat:
+    times: 9
+    commands:
+      - swipe:
+          start: 50%, 78%
+          end: 50%, 24%
+          duration: 500
+- assertVisible:
+    id: postText
+    childOf:
+      id: followingFeedPage-feed
