@@ -13,7 +13,7 @@ import {
   Secp256k1Keypair,
   type TestNetwork,
 } from '../../dev-env/showcase-deps.ts'
-import {seed} from './seed.ts'
+import {seed, THREAD_ROOT_RANK} from './seed.ts'
 import {assertPostDates, normalize} from './snapshot.ts'
 
 const service = 'http://localhost:3000'
@@ -31,6 +31,8 @@ async function buildRecords(now: number) {
   const handles = new Map<string, string>()
   const records = new Map<string, {uri: string; cid: string; timestamp: number}>()
   const timestamps = new Map<string, string>()
+  const followed = new Set<string>()
+  const topLevelPosts: {uri: string; repo: string; timestamp: number}[] = []
   const rotation = await Secp256k1Keypair.create()
   const operations = new Map<string, PlcOperation>()
   const pds = {
@@ -132,6 +134,16 @@ async function buildRecords(now: number) {
         const cid = (await cidForLex(record)).toString()
         const uri = `at://${repo}/${collection}/${rkey}`
         records.set(key, {uri, cid, timestamp})
+        if (collection === 'app.bsky.graph.follow' && typeof record.subject === 'string') {
+          followed.add(record.subject)
+        }
+        if (collection === 'app.bsky.feed.post') {
+          if (record.reply) {
+            assert(!followed.has(repo), 'A newer reply could resurface the root in Following')
+          } else {
+            topLevelPosts.push({uri, repo, timestamp})
+          }
+        }
         return Response.json({uri, cid})
       }
       case '/xrpc/app.bsky.actor.putPreferences':
@@ -141,9 +153,12 @@ async function buildRecords(now: number) {
     }
   })
   try {
-    const {indexedUris} = await seed({pds, processAll: async () => {}} as unknown as TestNetwork)
+    const {indexedUris, root} = await seed({pds, processAll: async () => {}} as unknown as TestNetwork)
     assert.deepEqual(Object.values(indexedUris).flat().sort(),
       [...records.values()].map(({uri}) => uri).sort(), 'AppView wait must cover every seeded record')
+    const timeline = topLevelPosts.filter(({repo}) => followed.has(repo))
+      .sort((a, b) => b.timestamp - a.timestamp)
+    assert.equal(timeline[THREAD_ROOT_RANK - 1]?.uri, root.uri, 'Thread root moved in Following')
     return {handles, records}
   } finally {
     fetch.mock.restore()
@@ -201,7 +216,7 @@ export async function checkSeed() {
     () => assertPostDates({thread: {replies: [{post: {...post, indexedAt: '2026-11-29T00:00:00.000Z'}}]}}),
     /Post indexedAt differs from record.createdAt/,
   )
-  console.log(`PASS: ${first.records.size} seed record CIDs match, index wait covers every URI, and snapshot date checks pass`)
+  console.log(`PASS: ${first.records.size} seed record CIDs match, timestamps are unique, Following root is #${THREAD_ROOT_RANK}, and snapshot mask and date checks pass`)
 }
 
 if (import.meta.main) await checkSeed()

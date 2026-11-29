@@ -777,6 +777,9 @@ importers:
       '@eloqnt/cli':
         specifier: 0.6.26
         version: 0.6.26
+      '@keepsnappy/appium-driver':
+        specifier: 0.1.0-alpha.28
+        version: 0.1.0-alpha.28
       '@lingui/babel-plugin-lingui-macro':
         specifier: ^5.9.2
         version: 5.9.5(@typescript/typescript6@6.0.2)(supports-color@8.1.1)
@@ -2824,6 +2827,11 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.9':
     resolution: {integrity: sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ==}
+
+  '@keepsnappy/appium-driver@0.1.0-alpha.28':
+    resolution: {integrity: sha512-/8LTOxXmXk72K+t41F+nssbgVtsvjkhCr1DLVAJ9HngKEaAbAKbd2ar2URKWBWUpn1BukmcCs7TL8kHKfrGWzw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   '@keepsnappy/react-native@0.1.0-alpha.27':
     resolution: {integrity: sha512-SXhXcP7+g/TVlOl/GNPGWNLq5ptuLWmx4BX6MOinRuGvrrezBnbn9Q9gFtKvysW3VQwKkkMW7w1QiIjFSMBKlA==}
@@ -12445,6 +12453,8 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
     optional: true
+
+  '@keepsnappy/appium-driver@0.1.0-alpha.28': {}
 
   '@keepsnappy/react-native@0.1.0-alpha.27(expo@58.0.19)(react-native@0.88.0(patch_hash=cbf7468324df533ad318a1d178c3dd8289d000285dfca75288c0e271c6e0b8c7)(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))':
     dependencies:

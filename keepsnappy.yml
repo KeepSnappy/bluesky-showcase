@@ -1,9 +1,8 @@
 app:
   bundle_id: xyz.blueskyweb.app
+  scheme: bluesky
   wait_for_activation: true
 repetitions: 5
 flows:
-  runner: maestro
-  paths:
-    - showcase/journeys/*.yaml
-  tags: [showcase]
+  runner: command
+  command: [node, showcase/journeys/showcase-appium.mjs]

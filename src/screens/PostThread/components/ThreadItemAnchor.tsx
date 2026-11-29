@@ -335,6 +335,7 @@ const ThreadItemAnchorInner = memo(function ThreadItemAnchorInner({
               />
             </View>
             <Link
+              testID="postThreadAuthorLink"
               to={authorHref}
               style={[a.flex_1]}
               label={sanitizeDisplayName(

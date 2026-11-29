@@ -6,6 +6,7 @@ import {createFixtureAccount} from './fixture-account.ts'
 export const SEARCH_QUERY = 'lumenfern'
 export const READER_HANDLE = 'showcase-reader.test'
 export const PROFILE_HANDLE = 'lumenfern-studio.test'
+export const THREAD_ROOT_RANK = 28
 export const FIXTURE_PASSWORD = 'showcase-local-fixture-2025'
 const POST_COLLECTION = 'app.bsky.feed.post'
 const EPOCH = Date.UTC(2025, 0, 12)
@@ -121,11 +122,15 @@ export async function seed(network: TestNetwork) {
     return {cid, uri}
   }
 
-  const root = await publish(profile, {
-    text: 'The lumenfern field notebook is open. What did you see on the trail?',
-  })
+  let root: Awaited<ReturnType<typeof publish>> | undefined
   for (const [authorIndex, author] of authors.entries()) {
     for (let entry = authorIndex === 0 ? 1 : 0; entry < 20; entry++) {
+      // Seven newer posts here and twenty from the last followed author.
+      if (authorIndex === 2 && entry === 13) {
+        root = await publish(profile, {
+          text: 'The lumenfern field notebook is open. What did you see on the trail?',
+        })
+      }
       const observation = observations[(entry + authorIndex) % observations.length]
       const text = authorIndex === 0
         ? `lumenfern field note ${entry}. ${observation}`
@@ -143,8 +148,10 @@ export async function seed(network: TestNetwork) {
       })
     }
   }
+  if (!root) throw new Error('Missing seeded thread root')
   for (let index = 0; index < 20; index++) {
-    await publish(authors[index + 1], {
+    // Reply authors outside Following keep newer replies from resurfacing the root.
+    await publish(authors[index + 4], {
       text: `Trail observation ${index + 1}. ${observations[index % observations.length]}`,
       reply: {root, parent: root},
     })

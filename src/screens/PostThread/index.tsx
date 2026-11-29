@@ -581,6 +581,7 @@ export function PostThread({uri}: {uri: string}) {
           feedDescriptor={feedFeedback.feedDescriptor}>
           <List
             ref={listRef}
+            testID="postThreadList"
             data={deferredSlices}
             renderItem={renderItem}
             keyExtractor={keyExtractor}

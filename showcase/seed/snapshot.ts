@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 import type {TestNetwork} from '../../dev-env/showcase-deps.ts'
-import {SEARCH_QUERY, type seed} from './seed.ts'
+import {SEARCH_QUERY, THREAD_ROOT_RANK, type seed} from './seed.ts'
 
 export const SEARCH_V2_FIXTURE_HEADER = 'showcase-local-search'
 
@@ -15,6 +15,7 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
   assert(first.cursor, 'Following needs a second page')
   const {data: second} = await agent.getTimeline({limit: 30, cursor: first.cursor})
   assert.equal(first.feed.length, 30)
+  assert.equal(first.feed[THREAD_ROOT_RANK - 1]?.post.uri, root.uri, 'Thread root moved in Following')
   assert.equal(second.feed.length, 30)
   assert.equal(new Set([...first.feed, ...second.feed].map(({post}) => post.uri)).size, 60)
 
