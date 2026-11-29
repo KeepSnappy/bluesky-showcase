@@ -347,6 +347,9 @@ importers:
       '@ipld/dag-cbor':
         specifier: ^9.2.7
         version: 9.2.7
+      '@keepsnappy/react-native':
+        specifier: 0.1.0-alpha.27
+        version: 0.1.0-alpha.27(expo@58.0.19)(react-native@0.88.0(patch_hash=cbf7468324df533ad318a1d178c3dd8289d000285dfca75288c0e271c6e0b8c7)(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))
       '@lingui/core':
         specifier: ^5.9.2
         version: 5.9.5(@lingui/babel-plugin-lingui-macro@5.9.5(@typescript/typescript6@6.0.2)(supports-color@8.1.1))
@@ -2821,6 +2824,12 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.9':
     resolution: {integrity: sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ==}
+
+  '@keepsnappy/react-native@0.1.0-alpha.27':
+    resolution: {integrity: sha512-SXhXcP7+g/TVlOl/GNPGWNLq5ptuLWmx4BX6MOinRuGvrrezBnbn9Q9gFtKvysW3VQwKkkMW7w1QiIjFSMBKlA==}
+    peerDependencies:
+      expo: '*'
+      react-native: '*'
 
   '@lingui/babel-plugin-extract-messages@5.9.5':
     resolution: {integrity: sha512-XOAXMPOkpy45784q5bCNN5PizoAecxkBm8kv8CEusI/f9kR3vMCcpH4kvSchU05JkKAVE8eIsdxb2zM6eDJTeA==}
@@ -12436,6 +12445,11 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
     optional: true
+
+  '@keepsnappy/react-native@0.1.0-alpha.27(expo@58.0.19)(react-native@0.88.0(patch_hash=cbf7468324df533ad318a1d178c3dd8289d000285dfca75288c0e271c6e0b8c7)(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))':
+    dependencies:
+      expo: 58.0.19(patch_hash=bea8fdd7e1792895062ad85158cb414704bb5823395b7c07910b7126372496e2)(4015d4b30943538e1238e8f239524a78)
+      react-native: 0.88.0(patch_hash=cbf7468324df533ad318a1d178c3dd8289d000285dfca75288c0e271c6e0b8c7)(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.0(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
 
   '@lingui/babel-plugin-extract-messages@5.9.5': {}
 

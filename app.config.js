@@ -21,6 +21,7 @@ module.exports = function (_config) {
   const IS_TESTFLIGHT = process.env.EXPO_PUBLIC_ENV === 'testflight'
   const IS_PRODUCTION = process.env.EXPO_PUBLIC_ENV === 'production'
   const IS_E2E = process.env.EXPO_PUBLIC_ENV === 'e2e'
+  const IS_SHOWCASE = process.env.EXPO_PUBLIC_SHOWCASE === '1'
   const IS_DEV = !IS_TESTFLIGHT && !IS_PRODUCTION
 
   const ASSOCIATED_DOMAINS = [
@@ -38,9 +39,11 @@ module.exports = function (_config) {
    * dev client with updates on rejects unsigned manifests from a local Metro.
    */
   const UPDATES_ENABLED =
-    (IS_TESTFLIGHT || IS_PRODUCTION) && !process.env.DISABLE_UPDATES
+    (IS_TESTFLIGHT || IS_PRODUCTION) &&
+    !process.env.DISABLE_UPDATES &&
+    !IS_SHOWCASE
 
-  const USE_SENTRY = Boolean(process.env.SENTRY_AUTH_TOKEN)
+  const USE_SENTRY = !IS_SHOWCASE && Boolean(process.env.SENTRY_AUTH_TOKEN)
 
   const IOS_ICON_FILE =
     PLATFORM === 'web' // web build doesn't like .icon files
@@ -52,7 +55,7 @@ module.exports = function (_config) {
   return {
     expo: {
       version: VERSION,
-      name: 'Bluesky',
+      name: IS_SHOWCASE ? 'Showcase (social-app fork)' : 'Bluesky',
       slug: 'bluesky',
       scheme: 'bluesky',
       owner: 'blueskysocial',
@@ -245,6 +248,7 @@ module.exports = function (_config) {
         checkAutomatically: 'NEVER',
       },
       plugins: [
+        ['@keepsnappy/react-native', {measureFromLaunch: true, renderTimes: true}],
         [
           'expo-dev-client',
           {

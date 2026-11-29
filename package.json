@@ -152,6 +152,7 @@
     "@growthbook/growthbook": "^1.6.5",
     "@growthbook/growthbook-react": "^1.6.5",
     "@ipld/dag-cbor": "^9.2.7",
+    "@keepsnappy/react-native": "0.1.0-alpha.27",
     "@lingui/core": "^5.9.2",
     "@lingui/react": "^5.9.2",
     "@react-native-async-storage/async-storage": "2.2.0",

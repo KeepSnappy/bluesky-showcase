@@ -3,6 +3,7 @@ import {getBundleModeMetroConfig} from 'react-native-worklets/bundleMode/index.j
 import {type CustomResolver} from '@expo/metro/metro-resolver'
 import {getDefaultConfig} from '@expo/metro-config'
 import {getSentryExpoConfig} from '@sentry/react-native/metro.js'
+import {withKeepSnappy} from '@keepsnappy/react-native/metro.js'
 
 let config = getSentryExpoConfig(import.meta.dirname, {
   // TODO: confirm this doesn't break anything when we switch to metro web
@@ -81,4 +82,4 @@ let config = getSentryExpoConfig(import.meta.dirname, {
 
 config = getBundleModeMetroConfig(config)
 
-export default config
+export default withKeepSnappy(config)
