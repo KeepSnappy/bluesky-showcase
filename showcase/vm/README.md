@@ -224,38 +224,52 @@ that hostname. Use the Ready line's AppView DID as
 EXPO_PUBLIC_BLUESKY_PROXY_DID when configuring the measuring build. S1's
 runtime outbound-host audit still needs the measuring app and device.
 
-## 4. Attach the stop schedule
+## 4. On-demand start and stop
 
-Run this after the first boot and proof. Both cron expressions apply every
-day, including weekends. Scheduled actions can start up to 15 minutes
-after their configured time. Reserve startup time before a farm session.
-[Compute Engine instance schedules](https://docs.cloud.google.com/compute/docs/instances/schedule-instance-start-stop)
+The VM is stopped by default (ruling 11-29: no idle instance). The farm runner
+starts it before a Showcase session block and stops it afterwards. The only
+schedule is `showcase-autostop`, a daily 09:00 Europe/Warsaw stop that catches
+a runner that died before its own stop.
+
+Runner flow, as the farm identity:
 
 ~~~bash
-project_number=$(gcloud projects describe "$project" --format='value(projectNumber)')
-gcp projects add-iam-policy-binding "$project" \
-  --member="serviceAccount:service-$project_number@compute-system.iam.gserviceaccount.com" \
-  --role=roles/compute.instanceAdmin.v1
-gcp compute resource-policies create instance-schedule showcase-overnight \
-  --region="$region" --timezone=Europe/Warsaw \
-  --vm-start-schedule='0 18 * * *' --vm-stop-schedule='0 9 * * *'
-gcp compute instances add-resource-policies "$vm" --zone="$zone" \
-  --resource-policies=showcase-overnight
-gcp compute resource-policies describe showcase-overnight --region="$region" \
-  --format='yaml(status,instanceSchedulePolicy,resourceStatus)'
+gcp compute instances start "$vm" --zone="$zone"
+# Boot takes about 2.5 min: the startup script reuses the installed release
+# when the source digest matches. Wait for the PDS before the first reset.
+deadline=$((SECONDS + 360))
+until curl -fsS -o /dev/null "https://$host/xrpc/com.atproto.server.describeServer"; do
+  (( SECONDS < deadline )) || { echo 'VM not ready in 6 min'; exit 1; }
+  sleep 10
+done
+# Open the reset tunnel (section 3), reset, run the session block, close the tunnel.
+gcp compute instances stop "$vm" --zone="$zone"   # also from an EXIT trap
 ~~~
 
-Budget about **$40 per 30-day month** in Belgium (europe-west1), before tax,
-traffic and the source bucket. This uses on-demand compute and keeps the
-disk and associated static IPv4 throughout the day.
+Safety-net schedule (ctl already attached it):
 
-| Item | Estimate | Monthly |
-|---|---|---|
-| e2-standard-2 | 450 scheduled hours × about $0.074/hr | $33.30 |
-| 30 GiB balanced boot disk | about $0.10–$0.11 per GiB-month | $3.00–$3.30 |
-| Associated static IPv4 | 720 hours × $0.005/hr | $3.60 |
+~~~bash
+gcp compute resource-policies create instance-schedule showcase-autostop \
+  --region="$region" --timezone=Europe/Warsaw --vm-stop-schedule='0 9 * * *'
+gcp compute instances add-resource-policies "$vm" --zone="$zone" \
+  --resource-policies=showcase-autostop
+~~~
 
-Confirm regional rates against the billing account before creating the VM.
+Cost, europe-west1, before tax and traffic:
+
+| Item | Estimate |
+|---|---|
+| Idle floor: 30 GiB balanced disk | about $3 per month |
+| Idle floor: static IPv4 while the VM is stopped | 720 h × $0.01/h ≈ $7.30 per month |
+| Running: e2-standard-2 | about $0.074 per hour; ~80 h for the whole history and PR set ≈ $6 |
+
+Releasing the static IP saves about $7 a month but gives the VM a new address
+on every start. Each start would then need a DNS update (a Vercel token on the
+farm host) and a wait for the record to propagate. That is not worth it while
+W095 is active. Release the IP when W095 ends, and keep only the disk or a
+snapshot.
+
+Confirm regional rates against the billing account.
 [Compute pricing](https://cloud.google.com/products/compute/pricing/general-purpose)
 [Disk pricing](https://cloud.google.com/compute/disks-image-pricing)
 [IPv4 pricing](https://cloud.google.com/vpc/network-pricing#ipaddress)
