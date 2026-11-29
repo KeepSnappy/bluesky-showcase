@@ -1,0 +1,24 @@
+[Unit]
+Description=Capture and compare two clean Showcase seeds
+Requires=postgresql@14-main.service redis-server.service caddy.service
+After=postgresql@14-main.service redis-server.service caddy.service
+Conflicts=showcase-stack.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=showcase
+Group=showcase
+WorkingDirectory=/opt/showcase/current
+EnvironmentFile=/etc/showcase/vm.conf
+Environment=NODE_ENV=development SHOWCASE_EVIDENCE_DIR=/var/lib/showcase-evidence
+StateDirectory=showcase-evidence
+StateDirectoryMode=0700
+ExecStart=/opt/showcase/node/bin/node --experimental-strip-types --import ./showcase/vm/loopback.mjs showcase/seed/reset.ts --verify
+TimeoutStartSec=20min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressDeny=any
+IPAddressAllow=localhost

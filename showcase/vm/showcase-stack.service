@@ -1,0 +1,28 @@
+[Unit]
+Description=Showcase dev-env stack
+Requires=postgresql@14-main.service redis-server.service caddy.service
+After=postgresql@14-main.service redis-server.service caddy.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=showcase
+Group=showcase
+WorkingDirectory=/opt/showcase/current
+EnvironmentFile=/etc/showcase/vm.conf
+Environment=NODE_ENV=development SHOWCASE_EVIDENCE_DIR=/run/showcase-stack
+RuntimeDirectory=showcase-stack
+ExecStart=/opt/showcase/node/bin/node --experimental-strip-types --import ./showcase/vm/loopback.mjs showcase/seed/reset.ts --serve
+TimeoutStartSec=10min
+TimeoutStopSec=90s
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

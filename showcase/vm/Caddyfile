@@ -1,0 +1,90 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+(appview_reads) {
+	method GET HEAD
+	path /xrpc/app.bsky.feed.getTimeline /xrpc/app.bsky.feed.getPostThread /xrpc/app.bsky.unspecced.getPostThreadV2 /xrpc/app.bsky.unspecced.getPostThreadOtherV2 /xrpc/app.bsky.actor.getProfile /xrpc/app.bsky.actor.getProfiles /xrpc/app.bsky.feed.getAuthorFeed /xrpc/app.bsky.feed.getActorFeeds /xrpc/app.bsky.feed.searchPosts /xrpc/app.bsky.feed.searchPostsV2 /xrpc/app.bsky.actor.searchActors /xrpc/app.bsky.actor.searchActorsTypeahead
+}
+
+# Authenticated requests reach this listener after the PDS signs them.
+http://127.0.0.1:3100 {
+	bind 127.0.0.1
+	@searchV2 {
+		method GET HEAD
+		path /xrpc/app.bsky.feed.searchPostsV2
+	}
+	handle @searchV2 {
+		reverse_proxy 127.0.0.1:3002 {
+			header_up x-bsky-search-v2-override showcase-local-search
+		}
+	}
+	@appview {
+		import appview_reads
+	}
+	handle @appview {
+		reverse_proxy 127.0.0.1:3002
+	}
+	handle {
+		respond 404
+	}
+}
+
+{$SHOWCASE_HOST} {
+	@pdsRead {
+		method GET HEAD
+		path /xrpc/com.atproto.server.describeServer /xrpc/com.atproto.server.getSession /xrpc/com.atproto.identity.resolveHandle /xrpc/app.bsky.actor.getPreferences
+	}
+	handle @pdsRead {
+		reverse_proxy 127.0.0.1:3000 {
+			header_up -atproto-proxy
+		}
+	}
+	@sessionWrite {
+		method POST
+		path /xrpc/com.atproto.server.createSession /xrpc/com.atproto.server.refreshSession /xrpc/com.atproto.server.deleteSession
+	}
+	handle @sessionWrite {
+		request_body {
+			max_size 8KB
+		}
+		reverse_proxy 127.0.0.1:3000 {
+			header_up -atproto-proxy
+		}
+	}
+	@appview {
+		import appview_reads
+	}
+	handle @appview {
+		@session header Authorization *
+		handle @session {
+			reverse_proxy 127.0.0.1:3000 {
+				# The PDS selects its configured fixture AppView and signs the request.
+				header_up -atproto-proxy
+				header_up -atproto-accept-labelers
+			}
+		}
+		handle {
+			reverse_proxy 127.0.0.1:3100 {
+				header_up -atproto-proxy
+				header_up -atproto-accept-labelers
+				header_up -Authorization
+			}
+		}
+	}
+	@images {
+		method GET HEAD
+		path_regexp ^/img/(avatar|banner|feed_thumbnail|feed_fullsize)/plain/did:plc:[a-z2-7]{24}/b[a-z2-7]+(@(jpeg|webp))?$
+	}
+	handle @images {
+		reverse_proxy 127.0.0.1:3002 {
+			header_up -Authorization
+		}
+	}
+	handle {
+		respond 404
+	}
+}

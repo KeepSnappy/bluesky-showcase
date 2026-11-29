@@ -1,0 +1,11 @@
+[Unit]
+Description=Process a local Showcase reset request
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/showcase/current/showcase/vm/reset-http.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX

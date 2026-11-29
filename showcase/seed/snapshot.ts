@@ -7,7 +7,7 @@ export const SEARCH_V2_FIXTURE_HEADER = 'showcase-local-search'
 
 type Fixtures = Awaited<ReturnType<typeof seed>>
 
-export async function capture(network: TestNetwork, fixtures: Fixtures) {
+export async function capture(network: TestNetwork, fixtures: Fixtures, publicOrigin?: string) {
   const {reader, root, profile} = fixtures
   const {agent} = reader
   agent.setHeader('atproto-proxy', `${network.bsky.serverDid}#bsky_appview`)
@@ -55,22 +55,23 @@ export async function capture(network: TestNetwork, fixtures: Fixtures) {
   })
   assert.deepEqual(searchActors.actors.map(actor => actor.did), [profile.did])
   const searchV2Endpoint = 'app.bsky.feed.searchPostsV2'
-  const {data: searchPostsV2} = await network.bsky.getAgent().app.bsky.feed.searchPostsV2(
-    {query: SEARCH_QUERY, sort: 'recent', allTime: true, limit: 25},
-    {
-      headers: {
-        ...await network.serviceHeaders(reader.did, searchV2Endpoint),
-        'x-bsky-search-v2-override': SEARCH_V2_FIXTURE_HEADER,
-      },
-    },
-  )
+  const searchV2Params = {query: SEARCH_QUERY, sort: 'recent' as const, allTime: true, limit: 25}
+  const {data: searchPostsV2} = publicOrigin
+    ? await agent.app.bsky.feed.searchPostsV2(searchV2Params)
+    : await network.bsky.getAgent().app.bsky.feed.searchPostsV2(searchV2Params, {
+        headers: {
+          ...await network.serviceHeaders(reader.did, searchV2Endpoint),
+          'x-bsky-search-v2-override': SEARCH_V2_FIXTURE_HEADER,
+        },
+      })
   assert.equal(searchPostsV2.posts.length, 20)
 
   for (const url of [profileView.avatar, profileView.banner]) {
     const image = new URL(url)
-    assert.equal(image.origin, new URL(network.bsky.url).origin,
-      'Profile images must stay on the local AppView')
-    const response = await fetch(image, {signal: AbortSignal.timeout(5_000)})
+    assert.equal(image.origin, publicOrigin ?? new URL(network.bsky.url).origin,
+      'Profile images must point to the Showcase AppView')
+    const internalImage = new URL(image.pathname + image.search, network.bsky.url)
+    const response = await fetch(internalImage, {signal: AbortSignal.timeout(5_000)})
     await response.arrayBuffer()
     assert(response.ok && response.headers.get('content-type')?.startsWith('image/'),
       `Local image response failed with HTTP ${response.status}`)

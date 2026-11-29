@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (( EUID != 0 )); then
+  echo "Run with sudo on the Showcase VM." >&2
+  exit 1
+fi
+exec flock --nonblock --conflict-exit-code 75 /run/lock/showcase.lock \
+  systemctl restart showcase-stack.service
