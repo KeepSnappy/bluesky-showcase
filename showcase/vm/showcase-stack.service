@@ -1,7 +1,7 @@
 [Unit]
 Description=Showcase dev-env stack
-Requires=postgresql@14-main.service redis-server.service caddy.service
-After=postgresql@14-main.service redis-server.service caddy.service
+Requires=showcase-install.service postgresql@14-main.service redis-server.service caddy.service
+After=showcase-install.service postgresql@14-main.service redis-server.service caddy.service
 
 [Service]
 Type=notify

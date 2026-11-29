@@ -1,0 +1,10 @@
+[Unit]
+Description=Reconcile the Showcase release with instance metadata
+Wants=network-online.target
+After=network-online.target google-startup-scripts.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/showcase-install --reconcile
+TimeoutStartSec=25min

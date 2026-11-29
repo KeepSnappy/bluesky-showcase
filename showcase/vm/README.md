@@ -191,22 +191,40 @@ node --experimental-strip-types showcase/seed/check-seed.ts
 
 Run `sudo showcase-reset` for a local reset. The same command backs HTTP POST /reset
 through the permissioned Unix socket /run/showcase-reset.sock. There is
-no VM TCP port for reset. Grant socket access to the farm OS Login user
-only. Use the actual POSIX username from the farm's first IAP SSH session.
+no VM TCP port for reset.
+
+### One-time Mini runner setup
+
+From the farm checkout on the Apple silicon Mini, install the
+[pinned Google Cloud CLI archive](https://docs.cloud.google.com/sdk/docs/downloads-versioned-archives)
+and activate the farm service account using ctl's key path. The script
+verifies the archive checksum and installs under
+`/Volumes/FleetData/showcase/tools/google-cloud-sdk`. All farm Cloud CLI
+commands use `/Volumes/FleetData/showcase/tools/gcloud-config-farm` with mode
+0700. The runner uses its own SSH key in that directory. It can use the Mini's
+existing uv-managed Python 3.14. Set `CLOUDSDK_PYTHON` to choose another
+supported local interpreter (Python 3.10 through 3.15).
 
 ~~~bash
-sudo gpasswd -a '<farm POSIX username>' showcase-reset
+bash showcase/farm/bootstrap-gcloud.sh install
+bash showcase/farm/bootstrap-gcloud.sh activate "$HOME/.keepsnappy-farm/showcase-farm-sa.json"
 ~~~
 
-Reconnect after granting membership and run the following as the farm
-identity on the farm host. Use a dedicated foreground SSH process for that
-worker. It binds TCP 1987 to the farm host's loopback and forwards it to the
-VM Unix socket. Cancel the tunnel when the session ends.
+With the updated VM running, run `bash showcase/farm/bootstrap-gcloud.sh first-login`
+on the Mini. Its one IAP SSH session provisions the POSIX user. Then ctl runs
+the printed command on the VM as an administrator. Group membership grants
+reset socket access and permission to run the argument-free readiness check.
 
 ~~~bash
-gcloud --project="$project" compute ssh "$vm" --zone="$zone" --tunnel-through-iap \
-  -- -N -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:1987:/run/showcase-reset.sock
+sudo gpasswd -a sa_109445156451712156966 showcase-reset
+~~~
+
+After the readiness check in section 4, run the tunnel as a dedicated
+foreground process on the Mini. It binds TCP 1987 to the Mini's loopback
+and forwards it to the VM Unix socket. Stop the tunnel before stopping the VM.
+
+~~~bash
+bash showcase/farm/bootstrap-gcloud.sh tunnel
 ~~~
 
 From the farm runner, before each session, wait for HTTP 204 and then log in
@@ -238,17 +256,19 @@ a runner that died before its own stop.
 Runner flow, as the farm identity:
 
 ~~~bash
-gcp compute instances start "$vm" --zone="$zone"
-# Boot takes about 2.5 min: the startup script reuses the installed release
-# when the source digest matches. Wait for the PDS before the first reset.
-deadline=$((SECONDS + 360))
-until curl -fsS -o /dev/null "https://$host/xrpc/com.atproto.server.describeServer"; do
-  (( SECONDS < deadline )) || { echo 'VM not ready in 6 min'; exit 1; }
-  sleep 10
-done
-# Open the reset tunnel (section 3), reset, run the session block, close the tunnel.
-gcp compute instances stop "$vm" --zone="$zone"   # also from an EXIT trap
+runner=showcase/farm/bootstrap-gcloud.sh
+(
+  set -e
+  trap 'bash "$runner" stop' EXIT
+  bash "$runner" start
+  bash "$runner" ready  # polls sudo -n /usr/local/sbin/showcase-ready over IAP SSH
+  # Open the reset tunnel (section 3), reset, run the session block, close the tunnel.
+)
 ~~~
+
+The readiness check allows six minutes. It requires the Google startup service
+to be inactive, the current release symlink to match the metadata SHA-256, and
+the stack to be active with a working loopback `describeServer`.
 
 Safety-net schedule (ctl already attached it):
 
@@ -280,10 +300,11 @@ Confirm regional rates against the billing account.
 
 ## Updating or diagnosing the VM
 
-For another release, upload a fresh tarball and update both metadata values
-in one command. On the VM, run `sudo google_metadata_script_runner startup`. The script reuses the installed
-release when the digest matches. For new digests it resolves dependencies and
-checks native modules before changing the active symlink.
+For another release, upload a fresh tarball and update both metadata values and
+the startup script from the same checkout in one command. The stack waits for
+`showcase-install.service` on each boot. It reads the current metadata and
+installs any missing digest before switching the active symlink and letting
+the stack start. If installation fails, the stack stays down.
 
 ~~~bash
 gcp compute instances add-metadata "$vm" --zone="$zone" \
@@ -291,9 +312,18 @@ gcp compute instances add-metadata "$vm" --zone="$zone" \
   --metadata-from-file=startup-script=showcase/vm/startup.sh
 ~~~
 
+For the first rollout onto a VM with the older units, start it and apply the
+new metadata startup script once while the VM is idle, then stop it. On the
+next start, use `showcase-ready` to confirm the new units are active. To prove
+the boot path, repeat with a different committed archive and digest while the
+VM is stopped, and confirm readiness at the new digest on the next start.
+On an already running VM, `sudo google_metadata_script_runner startup`
+applies the change and queues the stack restart. Use the readiness check to
+confirm it completed.
+
 | Symptom | VM command |
 |---|---|
-| Bootstrap or source download | sudo journalctl -b -u google-startup-scripts.service |
+| Bootstrap or source download | sudo journalctl -b -u google-startup-scripts.service -u showcase-install.service |
 | Seed or runner | sudo journalctl -b -u showcase-stack.service |
 | Invalid TLS or upstream failures | sudo journalctl -b -u caddy.service |
 | Reset request | sudo journalctl -b -u 'showcase-reset@*.service' |

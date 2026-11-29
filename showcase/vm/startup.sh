@@ -8,11 +8,14 @@ node_version=24.22.1
 pnpm_version=11.28.5
 postgres_unit=postgresql@14-main.service
 export DEBIAN_FRONTEND=noninteractive
+mode=${1:-bootstrap}
+case "$mode" in
+  bootstrap|--reconcile) ;;
+  *) echo "Unknown Showcase bootstrap mode: $mode" >&2; exit 2 ;;
+esac
 
 exec 9>/run/lock/showcase.lock
 flock 9
-stage=$(mktemp -d /opt/showcase-bootstrap.XXXXXXXX)
-trap 'rm -rf -- "$stage"' EXIT
 
 if ! command -v curl >/dev/null; then
   apt-get -q update
@@ -24,16 +27,39 @@ metadata() {
     -H 'Metadata-Flavor: Google' "http://169.254.169.254/computeMetadata/v1/$1"
 }
 
+digest=$(metadata instance/attributes/showcase-sha256)
+if [[ ! $digest =~ ^[a-f0-9]{64}$ ]]; then
+  echo 'Invalid showcase-sha256 metadata' >&2
+  exit 1
+fi
+release="$root/releases/$digest"
+current=$(readlink "$root/current" || true)
+if [[ $current == "$release" && -d $release && $mode == --reconcile ]]; then
+  echo "Showcase boot digest already installed: $digest"
+  exit 0
+fi
+# During an in-place update, stop the old server before installing. At boot
+# the stack waits for this installer, so it cannot start on the old release.
+if [[ $current != "$release" ]] && systemctl is-active --quiet showcase-stack.service; then
+  systemctl stop showcase-stack.service
+fi
+
 src=$(metadata instance/attributes/showcase-src)
 export SHOWCASE_HOST
 SHOWCASE_HOST=$(metadata instance/attributes/showcase-host)
 digest=$(metadata instance/attributes/showcase-sha256)
 if [[ ! $src =~ ^gs://[a-z0-9][a-z0-9._-]+/[a-zA-Z0-9._/-]+\.tar\.gz$ ||
-      ! $SHOWCASE_HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ||
-      ! $digest =~ ^[a-f0-9]{64}$ ]]; then
-  echo 'Invalid showcase-src, showcase-host or showcase-sha256 metadata' >&2
+      ! $SHOWCASE_HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
+  echo 'Invalid showcase-src or showcase-host metadata' >&2
   exit 1
 fi
+if [[ $release != "$root/releases/$digest" ]]; then
+  echo 'Showcase metadata changed during startup' >&2
+  exit 1
+fi
+
+stage=$(mktemp -d /opt/showcase-bootstrap.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
 
 # shellcheck disable=SC1091
 . /etc/os-release
@@ -75,7 +101,6 @@ if [[ ! -x $root/pnpm-$pnpm_version/bin/pnpm ]]; then
 fi
 [[ $(pnpm --version) == "$pnpm_version" ]]
 
-release="$root/releases/$digest"
 if [[ ! -d $release ]]; then
   token=$(metadata instance/service-accounts/default/token | jq -er .access_token)
   curl --fail --silent --show-error --retry 4 --connect-timeout 10 --max-time 300 \
@@ -163,26 +188,47 @@ fi
 if install_if_changed "$release/showcase/vm/Caddyfile" /etc/caddy/Caddyfile 0644; then
   caddy_changed=1
 fi
-for unit in showcase-stack.service showcase-verify.service showcase-reset.socket showcase-reset@.service; do
+for unit in showcase-stack.service showcase-install.service showcase-verify.service showcase-reset.socket showcase-reset@.service; do
   install -m 0644 "$release/showcase/vm/$unit" "/etc/systemd/system/$unit"
 done
 install -m 0755 "$release/showcase/vm/showcase-reset" /usr/local/sbin/showcase-reset
+install -m 0755 "$release/showcase/vm/showcase-ready" /usr/local/sbin/showcase-ready
+install -m 0755 "$release/showcase/vm/startup.sh" /usr/local/sbin/showcase-install
 
-release_changed=
-if [[ $(readlink "$root/current" || true) != "$release" ]]; then
-  ln -s "$release" "$stage/current"
-  mv -Tf "$stage/current" "$root/current"
-  release_changed=1
-fi
+# Some guest-agent versions stay active (exited) after a successful run.
+# The farm readiness check requires the startup service to become inactive.
+install -d -m 0755 /etc/systemd/system/google-startup-scripts.service.d
+printf '[Service]\nRemainAfterExit=no\n' > "$stage/google-startup.conf"
+install -m 0644 "$stage/google-startup.conf" /etc/systemd/system/google-startup-scripts.service.d/showcase.conf
+
+# Regular OS Login users in the reset group can invoke only this check as root.
+printf '%%showcase-reset ALL=(root) NOPASSWD: /usr/local/sbin/showcase-ready ""\n' > "$stage/showcase-ready-sudoers"
+chmod 0440 "$stage/showcase-ready-sudoers"
+visudo -cf "$stage/showcase-ready-sudoers"
+install -m 0440 "$stage/showcase-ready-sudoers" /etc/sudoers.d/showcase-ready
 
 systemctl daemon-reload
 if [[ $redis_changed ]]; then systemctl restart redis-server.service; fi
 if [[ $caddy_changed || $host_changed ]]; then systemctl restart caddy.service; fi
 systemctl enable --now redis-server.service caddy.service showcase-reset.socket
 systemctl enable showcase-stack.service
-if [[ $release_changed || $host_changed || $redis_changed || $caddy_changed ]]; then
-  systemctl restart showcase-stack.service
-else
-  systemctl start showcase-stack.service
+
+if [[ $(metadata instance/attributes/showcase-sha256) != "$digest" ]]; then
+  echo 'Showcase metadata changed during install' >&2
+  exit 1
 fi
-echo "Showcase source $digest is serving https://$SHOWCASE_HOST"
+if [[ $(readlink "$root/current" || true) != "$release" ]]; then
+  ln -s "$release" "$stage/current"
+  mv -Tf "$stage/current" "$root/current"
+fi
+
+# The boot reconciler is itself a stack dependency. The metadata entry point
+# queues the stack and exits so systemd can finish the Google startup job.
+if [[ $mode == bootstrap ]]; then
+  if [[ $host_changed || $redis_changed || $caddy_changed ]]; then
+    systemctl --no-block restart showcase-stack.service
+  else
+    systemctl --no-block start showcase-stack.service
+  fi
+fi
+echo "Showcase source $digest installed for https://$SHOWCASE_HOST"
