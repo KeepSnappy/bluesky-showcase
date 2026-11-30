@@ -69,7 +69,7 @@ import {
 } from '#/components/Dialog/types'
 import {createInput} from '#/components/forms/TextField'
 import {useOnKeyboard} from '#/components/hooks/useOnKeyboard'
-import {IS_ANDROID, IS_IOS, IS_IPAD, IS_LIQUID_GLASS} from '#/env'
+import {IS_ANDROID, IS_IOS, IS_IPAD, IS_LIQUID_GLASS, IS_SHOWCASE} from '#/env'
 
 export {useDialogContext, useDialogControl} from '#/components/Dialog/context'
 export * from '#/components/Dialog/shared'
@@ -316,7 +316,10 @@ export function Outer({
           <BreakpointWidthContext.Provider value={presentation?.width}>
             <SheetGestureRoot style={isHeightConstrained && a.flex_1}>
               <View
-                testID={testID}
+                // Showcase only: every sheet carries a testID ending in
+                // "Dialog", so the journey's start guard can fail on any open
+                // sheet (showcase/journeys/showcase-appium.mjs).
+                testID={testID ?? (IS_SHOWCASE ? 'showcaseDialog' : undefined)}
                 style={[
                   a.relative,
                   isHeightConstrained && a.flex_1,

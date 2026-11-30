@@ -17,9 +17,23 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import {fileURLToPath} from 'node:url'
 
-import {journeyVersion, platformOf, TOP_STEP} from '@keepsnappy/appium-driver'
+import {
+  journeyVersion,
+  platformOf,
+  TOP_STEP,
+  WdError,
+} from '@keepsnappy/appium-driver'
 
-import journey, {prepareReader} from '../showcase-appium.mjs'
+import {
+  SHOWCASE_SIGN_IN_PATH,
+  SHOWCASE_SIGN_OUT_PATH,
+  showcaseAccountLink,
+} from '../../../src/showcase/fixture.ts'
+import journey, {assertNoModal, prepareReader} from '../showcase-appium.mjs'
+
+const scheme = 'bluesky://'
+const signInLink = scheme + SHOWCASE_SIGN_IN_PATH
+const signOutLink = scheme + SHOWCASE_SIGN_OUT_PATH
 
 const stepNames = [
   'feed.load',
@@ -82,7 +96,12 @@ const rowScopes = {
   ],
 }
 
-function traceSession(platform, firstShown) {
+// The guard's one dialog lookup: any test id ending in Dialog or Modal.
+const anyDialogId = String.raw`[A-Za-z0-9]*(?:Dialog|Modal)`
+// What is on screen when the run starts: a system alert (its text) or a sheet.
+const clean = () => ({alert: null, dialog: false})
+
+function traceSession(platform, firstShown, screen = clean()) {
   const steps = []
   const events = []
   const rect = {x: 0, y: 60, width: 400, height: 700}
@@ -162,6 +181,12 @@ function traceSession(platform, firstShown) {
       attribute: async () => 'row',
       cmd: async (method, path) => {
         assert.equal(method, 'GET')
+        if (path === '/alert/text') {
+          events.push('alert-lookup')
+          assert.equal(steps.length, 0, 'the modal guard runs before the first step')
+          if (screen.alert !== null) return screen.alert
+          throw new WdError('no alert', 'no such alert')
+        }
         if (path === '/source') return '<hierarchy/>'
         assert.equal(path, '/element/row/rect')
         return {x: 0, y: 100 + offsets[list] * 20, width: 300, height: 100}
@@ -239,6 +264,12 @@ function traceSession(platform, firstShown) {
     },
     isVisible: async selector => {
       observe(selector)
+      if (selector.id === anyDialogId) {
+        events.push('dialog-lookup')
+        assert.equal(steps.length, 0, 'the modal guard runs before the first step')
+        assert.equal(selector.childOf, undefined)
+        return screen.dialog
+      }
       return visible(selector.id, selector.childOf)
     },
     waitVisible: async (selector, timeout = 10_000) => {
@@ -405,10 +436,9 @@ for (const [platform, firstShown] of [
 
 test('beforeLaunch resets each iteration between sign-out and sign-in, and fails on reset errors', async () => {
   const {session, steps, events} = traceSession('android')
-  process.env.SHOWCASE_READER_PASSWORD = 'synthetic-test-password'
   const args = {'reset-url': 'http://fixture.invalid/reset'}
   await journey.setup(session)
-  assert.ok(events.includes('loginPasswordInput'))
+  assert.deepEqual(events, [signInLink])
   for (const iteration of [1, 2]) {
     events.length = 0
     await journey.beforeLaunch(session, {
@@ -423,25 +453,20 @@ test('beforeLaunch resets each iteration between sign-out and sign-in, and fails
         return {status: 204}
       },
     })
-    assert.deepEqual(
-      events.filter(event =>
-        ['confirmBtn', 'reset', 'signInButton'].includes(event),
-      ),
-      ['confirmBtn', 'reset', 'signInButton'],
-    )
+    // Drop the session, reset the PDS, then sign in. Links only: no form field.
+    assert.deepEqual(events, [signOutLink, 'reset', signInLink])
   }
   events.length = 0
   await assert.rejects(
     journey.beforeLaunch(session, {args, fetch: async () => ({status: 503})}),
     /reset failed \(HTTP 503\)/,
   )
-  assert.equal(events.includes('loginPasswordInput'), false)
+  assert.deepEqual(events, [signOutLink], 'no sign-in after a failed reset')
   assert.deepEqual(steps, [])
 })
 
 test('local preparation resets the fixture before signing in on a fresh install', async () => {
   const {session, events} = traceSession('android')
-  process.env.SHOWCASE_READER_PASSWORD = 'synthetic-test-password'
   const resetUrl = 'http://local-fixture.invalid/reset'
   await prepareReader(session, resetUrl, async (url, options) => {
     assert.equal(url, resetUrl)
@@ -449,5 +474,102 @@ test('local preparation resets the fixture before signing in on a fresh install'
     events.push('reset')
     return {status: 204}
   })
-  assert.deepEqual(events.slice(0, 2), ['reset', 'signInButton'])
+  assert.deepEqual(events, ['reset', signInLink])
+})
+
+test('no run, prepare included, ever focuses or fills a login field', async () => {
+  // iOS offers "Save Password?" after a password form submit; that sheet stopped
+  // the first sim A/A. The reader signs in through the app's own link instead.
+  const source = readFileSync(
+    new URL('../showcase-appium.mjs', import.meta.url),
+    'utf8',
+  )
+  assert.doesNotMatch(
+    source,
+    /loginPasswordInput|loginUsernameInput|loginForm|SHOWCASE_READER_PASSWORD|performEditorAction/,
+  )
+  assert.doesNotMatch(source, /\bt\.(?:type|tap)\(\s*(?:username|passwordInput)/)
+  for (const platform of ['ios', 'android']) {
+    const {session, events} = traceSession(platform)
+    await journey.setup(session)
+    await journey.beforeLaunch(session, {
+      args: {},
+      iteration: 1,
+      fetch: async () => ({status: 204}),
+    })
+    await prepareReader(session, 'http://fixture.invalid/reset', async () => ({
+      status: 204,
+    }))
+    assert.deepEqual(
+      events.filter(event => /^login/.test(event)),
+      [],
+      `${platform}: a login field was used`,
+    )
+  }
+})
+
+test('the journey links are the ones the app listens for', () => {
+  assert.equal(showcaseAccountLink(signInLink), 'signin')
+  assert.equal(showcaseAccountLink(signOutLink), 'signout')
+  assert.equal(showcaseAccountLink(scheme + 'settings'), null)
+  const source = readFileSync(
+    new URL('../showcase-appium.mjs', import.meta.url),
+    'utf8',
+  )
+  assert.ok(source.includes(`app.scheme + '${SHOWCASE_SIGN_IN_PATH}'`))
+  assert.ok(source.includes(`app.scheme + '${SHOWCASE_SIGN_OUT_PATH}'`))
+  assert.match(SHOWCASE_SIGN_IN_PATH, /^intent\//, 'react-navigation ignores intent/ links')
+  assert.match(SHOWCASE_SIGN_OUT_PATH, /^intent\//)
+  // Every Showcase sheet carries a testID that the guard's regex matches.
+  const dialog = readFileSync(
+    new URL('../../../src/components/Dialog/index.tsx', import.meta.url),
+    'utf8',
+  )
+  const marker = /IS_SHOWCASE \? '([A-Za-z0-9]+)' : undefined/.exec(dialog)?.[1]
+  assert.ok(marker, 'Dialog.Outer marks every Showcase sheet')
+  assert.match(marker, new RegExp(`^${anyDialogId}$`))
+})
+
+test('modal guard: a clean start passes with one alert read and one dialog lookup', async () => {
+  const {session, events} = traceSession('ios')
+  await assertNoModal(session)
+  assert.deepEqual(events, ['alert-lookup', 'dialog-lookup'])
+})
+
+for (const [name, screen, message] of [
+  ['a system alert', {alert: 'Save Password?', dialog: false}, /system alert.*Save Password\?/],
+  ['the email sheet', {alert: null, dialog: true}, /sheet or modal is open/],
+]) {
+  for (const platform of ['ios', 'android']) {
+    test(`modal guard: ${name} on ${platform} fails the run before its first step, untouched`, async () => {
+      const {session, steps, events} = traceSession(platform, false, screen)
+      await assert.rejects(journey.journeys.showcase(session), message)
+      assert.deepEqual(steps, [], 'no step starts behind a modal')
+      assert.equal(
+        events.some(event => event !== 'alert-lookup' && event !== 'dialog-lookup'),
+        false,
+        'the guard never taps, types or opens anything',
+      )
+    })
+  }
+}
+
+test('modal guard: any other driver error is not swallowed as "no alert"', async () => {
+  const {session} = traceSession('ios')
+  session.driver.cmd = async () => {
+    throw new WdError('boom', 'unknown error')
+  }
+  await assert.rejects(assertNoModal(session), /boom/)
+})
+
+test('modal guard is the first thing the journey does', () => {
+  const source = readFileSync(
+    new URL('../showcase-appium.mjs', import.meta.url),
+    'utf8',
+  )
+  const body = source.split('async showcase(t) {')[1]
+  assert.match(
+    body.trimStart(),
+    /^await assertNoModal\(t\)\n\s*await t\.step\('feed\.load'/,
+  )
 })

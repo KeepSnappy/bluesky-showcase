@@ -1,5 +1,31 @@
 # Showcase journey releases
 
+## Version `426d8656f185`
+
+Previous version `71c402bea488`. W095 modals fix
+([#2548](https://github.com/arekkubaczkowski/keepsnappy/issues/2548)). No
+measured step changes: the 17 step names, gestures, selectors, checks and
+windows are the same on iOS and Android.
+
+What changes, all outside the measured steps:
+
+- **Start guard.** Before `feed.load` the journey calls `assertNoModal`. It
+  reads the system alert endpoint once (`GET /alert/text`) and looks once for
+  any test id ending in `Dialog` or `Modal`. If either finds something, the run
+  fails with an error that says what was on screen. It never waits for, answers
+  or taps a modal. These two lookups sit outside any step, so no step's lookup
+  budget moves.
+- **No login form.** `setup` and `beforeLaunch` no longer open the Sign in form,
+  type a password, or use the sign-out button and confirm sheet. They open app
+  links instead: `intent/showcase-signout`, then the fixture reset, then
+  `intent/showcase-signin`. The measured iterations still start signed in on the
+  Following feed. The reset and sign-in stay inside `beforeLaunch`, so their
+  time is outside the measured launch. The `SHOWCASE_READER_PASSWORD` variable
+  is no longer read.
+
+The app, seed and journey change together (a new Showcase build is needed), so
+the series restarts with that build and nothing compares across it.
+
 ## Version `71c402bea488`
 
 Previous version `1c84c6758342`. The only change is the app id the journey

@@ -11,6 +11,7 @@ import {
   platformOf,
   scrollCycles,
   Session,
+  WdError,
 } from '@keepsnappy/appium-driver'
 
 const app = {bundleId: 'com.keepsnappy.showcase', scheme: 'bluesky://'}
@@ -49,39 +50,56 @@ const defaultResetUrl = 'http://127.0.0.1:1987/reset'
 /** @typedef {import('@keepsnappy/appium-driver').JourneyContext} JourneyContext */
 /** @typedef {import('@keepsnappy/appium-driver').Selector} Selector */
 
+// The reader signs in and out through app links, never a login form: a form
+// submit lets iOS offer "Save Password?", a system sheet that stops the run.
+// The Showcase app (src/lib/hooks/useShowcaseSignIn.ts) signs in with the
+// public fixture account when it gets these links.
+const signInLink = app.scheme + 'intent/showcase-signin'
+const signOutLink = app.scheme + 'intent/showcase-signout'
+
 /** @param {Session} t */
 async function signInReader(t) {
-  const password = process.env.SHOWCASE_READER_PASSWORD
-  if (!password)
-    throw new Error('Set SHOWCASE_READER_PASSWORD for reader setup')
-
-  await t.tap(id('signInButton'), readyMs)
-  const username = id('loginUsernameInput')
-  const passwordInput = id('loginPasswordInput')
-  const otherAccount = id('chooseAddAccountBtn')
-  await t.waitVisible(id('(?:chooseAddAccountBtn|loginUsernameInput)'), readyMs)
-  if (await t.isVisible(otherAccount)) await t.tap(otherAccount)
-  await t.tap(username)
-  await t.type(username, 'showcase-reader@example.invalid')
-  await t.tap(passwordInput)
-  if (t.driver.platform.name === 'ios') {
-    await t.type(passwordInput, `${password}\n`)
-  } else {
-    await t.type(passwordInput, password)
-    await t.driver.execute('mobile: performEditorAction', {action: 'done'})
-  }
+  await t.openLink(signInLink)
   await t.waitVisible(feedPost, readyMs)
+}
+
+// Test ids a sheet or modal can carry. Every sheet in the Showcase build has one
+// ending in "Dialog" (src/components/Dialog/index.tsx); older prompts end in
+// "Modal".
+const anyDialog = id(String.raw`[A-Za-z0-9]*(?:Dialog|Modal)`)
+
+/**
+ * The run starts on a clean Following feed. If a system alert or any app sheet
+ * is on screen, fail with its name. Never wait for it, answer it or tap it: a
+ * session that needed that is not a measurement of the app.
+ * @param {Session} t
+ */
+export async function assertNoModal(t) {
+  let alertText = null
+  try {
+    alertText = await t.driver.cmd('GET', '/alert/text')
+  } catch (error) {
+    if (!(error instanceof WdError && error.wdError === 'no such alert')) {
+      throw error
+    }
+  }
+  if (alertText !== null) {
+    throw new Error(
+      `A system alert is on screen at the start of the run: ${JSON.stringify(alertText)}`,
+    )
+  }
+  if (await t.isVisible(anyDialog)) {
+    throw new Error(
+      'A sheet or modal is open at the start of the run (a test id ending in Dialog or Modal)',
+    )
+  }
 }
 
 /** @param {Session} t @param {JourneyContext} ctx */
 async function resetReader(t, ctx) {
-  // The reset replaces the PDS and invalidates its login tokens.
-  await t.openLink(app.scheme + 'settings')
-  const settings = 'settingsContent'
-  const signOut = childOf(id('settingsSignOut'), settings)
-  await t.swipeFromUntilVisible(id(settings), 'up', signOut, 8)
-  await t.tap(signOut)
-  await t.tap(childOf(id('confirmBtn'), 'confirmModal'))
+  // The reset replaces the PDS and invalidates its login tokens, so drop the
+  // session first and sign in again after it.
+  await t.openLink(signOutLink)
   await t.waitVisible(id('signInButton'), readyMs)
   await prepareReader(t, ctx.args['reset-url'], ctx.fetch)
 }
@@ -91,8 +109,6 @@ async function resetReader(t, ctx) {
  * @param {JourneyContext['fetch']} fetchImpl
  */
 export async function prepareReader(t, resetArg, fetchImpl) {
-  if (!process.env.SHOWCASE_READER_PASSWORD)
-    throw new Error('Set SHOWCASE_READER_PASSWORD for reader setup')
   const resetUrl =
     typeof resetArg === 'string'
       ? resetArg
@@ -153,6 +169,7 @@ const journey = defineJourney({
   beforeLaunch: resetReader,
   journeys: {
     async showcase(t) {
+      await assertNoModal(t)
       await t.step('feed.load', () => t.waitAll([{shown: feedPost}], readyMs))
       await t.waitVisible(feedFirst, readyMs)
       await scrollCycles(t, {
