@@ -11,13 +11,23 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
   const {reader, root, profile} = fixtures
   const {agent} = reader
   agent.setHeader('atproto-proxy', `${network.bsky.serverDid}#bsky_appview`)
-  const {data: first} = await agent.getTimeline({limit: 30})
-  assert(first.cursor, 'Following needs a second page')
-  const {data: second} = await agent.getTimeline({limit: 30, cursor: first.cursor})
-  assert.equal(first.feed.length, 30)
+  // Page Following to its end, as the journey does to reach its oldest post.
+  // The last page has no cursor; that is where the app stops paging.
+  const timeline: Awaited<ReturnType<typeof agent.getTimeline>>['data'][] = []
+  let cursor: string | undefined
+  do {
+    const {data} = await agent.getTimeline({limit: 30, cursor})
+    timeline.push(data)
+    cursor = data.cursor
+    assert(timeline.length <= 5, 'Following does not end')
+  } while (cursor)
+  const [first] = timeline
+  assert.deepEqual(timeline.map(page => page.feed.length), [30, 30, 20], 'Following page sizes differ')
   assert.equal(first.feed[THREAD_ROOT_RANK - 1]?.post.uri, root.uri, 'Thread root moved in Following')
-  assert.equal(second.feed.length, 30)
-  assert.equal(new Set([...first.feed, ...second.feed].map(({post}) => post.uri)).size, 60)
+  const following = timeline.flatMap(page => page.feed)
+  assert.equal(new Set(following.map(({post}) => post.uri)).size, 80, 'Following repeats posts across pages')
+  const createdAt = following.map(({post}) => (post.record as {createdAt: string}).createdAt)
+  assert.deepEqual(createdAt, [...createdAt].sort().reverse(), 'Following is not newest first across pages')
 
   const {data: thread} = await agent.getPostThread({uri: root.uri, depth: 1})
   assert('replies' in thread.thread && Array.isArray(thread.thread.replies))
@@ -39,12 +49,15 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
     limit: 30,
   })
   assert.equal(posts.feed.length, 20)
+  // One page each: the app asks for a next page only when there is a cursor.
+  assert.equal(posts.cursor, undefined, 'Profile Posts has a next page; snapshot it too')
   const {data: media} = await agent.getAuthorFeed({
     actor: profile.did,
     filter: 'posts_with_media',
     limit: 30,
   })
   assert.equal(media.feed.length, 12)
+  assert.equal(media.cursor, undefined, 'Profile Media has a next page; snapshot it too')
 
   const {data: searchPosts} = await agent.app.bsky.feed.searchPosts({
     q: SEARCH_QUERY,
@@ -80,7 +93,7 @@ export async function capture(network: TestNetwork, fixtures: Fixtures, publicOr
       `Local image response failed with HTTP ${response.status}`)
   }
   const answers = {
-    timeline: [first, second],
+    timeline,
     thread,
     threadV2,
     profile: profileView,
