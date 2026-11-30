@@ -212,7 +212,10 @@ systemctl daemon-reload
 if [[ $redis_changed ]]; then systemctl restart redis-server.service; fi
 if [[ $caddy_changed || $host_changed ]]; then systemctl restart caddy.service; fi
 systemctl enable --now redis-server.service caddy.service showcase-reset.socket
-systemctl enable showcase-stack.service
+# Every unit the boot needs is enabled here. The reconciler runs from
+# multi-user.target on its own, so a boot where Google's startup runner never
+# runs still installs the metadata digest before the stack starts.
+systemctl enable showcase-install.service showcase-stack.service
 
 if [[ $(metadata instance/attributes/showcase-sha256) != "$digest" ]]; then
   echo 'Showcase metadata changed during install' >&2

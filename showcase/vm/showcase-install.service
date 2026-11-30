@@ -1,9 +1,16 @@
 [Unit]
 Description=Reconcile the Showcase release with instance metadata
 Wants=network-online.target
-After=network-online.target google-startup-scripts.service
+# Deliberately no ordering behind google-startup-scripts.service: this unit must
+# run on every boot even when Google's startup runner does not. The installer
+# takes /run/lock/showcase.lock, so it still serializes with that runner.
+After=network-online.target
+Before=showcase-stack.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/showcase-install --reconcile
 TimeoutStartSec=25min
+
+[Install]
+WantedBy=multi-user.target

@@ -2,7 +2,8 @@
 set -euo pipefail
 umask 077
 
-tools_dir=/Volumes/FleetData/showcase/tools
+# SHOWCASE_TOOLS_DIR is the test hook for the stub-gcloud test. Production leaves it unset.
+tools_dir=${SHOWCASE_TOOLS_DIR:-/Volumes/FleetData/showcase/tools}
 sdk_dir="$tools_dir/google-cloud-sdk"
 config_dir="$tools_dir/gcloud-config-farm"
 version=594.0.1
@@ -101,6 +102,13 @@ select_python
 private_config
 cloud=("$sdk_dir/bin/gcloud" --quiet --configuration=default --project="$project")
 if [[ $op == activate ]]; then
+  # A fresh private CLOUDSDK_CONFIG has no configuration named default, and
+  # gcloud will not set core/account in one that does not exist. Create it once;
+  # the file test keeps a repeat activate (key rotation) from failing on create.
+  # Not run through "${cloud[@]}": --configuration=default needs it to exist.
+  if [[ ! -f $config_dir/configurations/config_default ]]; then
+    "$sdk_dir/bin/gcloud" --quiet config configurations create default
+  fi
   exec "${cloud[@]}" auth activate-service-account "$account" --key-file="$2"
 fi
 cloud+=(--account="$account")

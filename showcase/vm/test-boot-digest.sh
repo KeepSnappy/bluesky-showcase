@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# catches: a preinstalled VM serving the previous release after metadata changes
+# catches: a preinstalled VM serving the previous release after metadata changes,
+# and a boot where google-startup-scripts never runs leaving the old release live
 set -euo pipefail
 cd "$(dirname "$0")"
 vm=${1:-.}
@@ -120,6 +121,12 @@ systemctl() {
       fi
       printf 'active\n' > "$FIXTURE/stack"
       ;;
+    enable\ *)
+      # Record what startup.sh enables, so the boot simulation can pull it in.
+      for unit in "${@:2}"; do
+        [[ $unit == -* ]] || printf '%s\n' "$unit" >> "$FIXTURE/enabled"
+      done
+      ;;
     'start showcase-check-digest.service')
       grep -q '^ExecStart=/usr/local/sbin/showcase-check-digest$' \
         "$FIXTURE/etc/systemd/system/showcase-check-digest.service" || return 1
@@ -190,7 +197,6 @@ bash "$tmp/startup" </dev/null
 diff -u <(printf 'stop %s\nqueue %s\n' "$root/releases/$old" "$root/releases/$digest") "$tmp/actions"
 grep -q '^After=.*showcase-install.service' "$vm/showcase-stack.service"
 grep -q '^Requires=.*showcase-install.service' "$vm/showcase-stack.service"
-grep -q '^After=.*google-startup-scripts.service' "$vm/showcase-install.service"
 
 failures=0
 record() {
@@ -235,6 +241,104 @@ if [[ -f $tmp/check-digest ]]; then
 fi
 systemctl start showcase-stack.service
 record 'ready accepts a fresh digest installed after Google startup failed' bash "$tmp/ready"
+
+# Static: every unit the boot needs has an [Install] section and startup.sh
+# enables exactly those. A unit systemd reports as static is never pulled in.
+unit_has_install() { grep -q '^\[Install\]' "$vm/$1"; }
+enabled_by_startup() {
+  # Unit names on `systemctl enable` lines (only ours exist in this directory).
+  sed -n 's/^[[:space:]]*systemctl enable \(--now \)\{0,1\}//p' "$vm/startup.sh" | tr ' ' '\n' |
+    grep -E '^[a-z@-]+\.(service|socket)$' | sort -u
+}
+boot_units_enabled() {
+  local unit ok=0 needed='showcase-install.service showcase-stack.service showcase-reset.socket'
+  for unit in $needed; do
+    unit_has_install "$unit" || { echo "FAIL: $unit has no [Install] section (static)" >&2; ok=1; }
+    enabled_by_startup | grep -qx "$unit" || { echo "FAIL: startup.sh does not enable $unit" >&2; ok=1; }
+  done
+  for unit in $(enabled_by_startup); do
+    [[ ! -f $vm/$unit ]] || unit_has_install "$unit" ||
+      { echo "FAIL: startup.sh enables $unit, which has no [Install] section" >&2; ok=1; }
+  done
+  for unit in "$vm"/*.service "$vm"/*.socket; do
+    unit=${unit##*/}
+    if unit_has_install "$unit" && ! enabled_by_startup | grep -qx "$unit"; then
+      echo "FAIL: $unit has an [Install] section but startup.sh never enables it" >&2
+      ok=1
+    fi
+  done
+  return "$ok"
+}
+record 'every unit the boot needs has an [Install] section and is enabled by startup.sh' boot_units_enabled
+installer_independent_of_google() {
+  if grep -Eq '^(After|Requires|Wants|BindsTo)=.*google-startup-scripts' "$vm/showcase-install.service"; then
+    echo 'FAIL: the reconciler must not depend on or wait for google-startup-scripts' >&2
+    return 1
+  fi
+  grep -q '^Before=.*showcase-stack.service' "$vm/showcase-install.service" ||
+    { echo 'FAIL: the reconciler is not ordered before the stack' >&2; return 1; }
+}
+record 'the reconciler has no dependency on google-startup-scripts and runs before the stack' installer_independent_of_google
+
+# Boot with google-startup-scripts.service never running. Model multi-user.target
+# from the units on disk and the units startup.sh enabled. systemd starts what is
+# enabled, pulls in Requires=/Wants= units and orders After=/Before=. Ordering
+# behind Google counts as waiting for it forever, because Google's job never
+# finishes in this boot. Metadata changes to a release that is not installed.
+boot_without_google() {
+  local units="$tmp/etc/systemd/system" boot_started=' ' boot_log="$tmp/boot.log"
+  local -a wanted=()
+  local unit
+  : > "$boot_log"
+  while IFS= read -r unit; do
+    [[ -f $units/$unit ]] && grep -q '^WantedBy=multi-user.target' "$units/$unit" && wanted+=("$unit")
+  done < <(sort -u "$tmp/enabled")
+  boot_start() {
+    local unit=$1 dep other exec_line
+    [[ $boot_started == *" $unit "* ]] && return 0
+    boot_started+="$unit "
+    [[ -f $units/$unit ]] || return 0
+    for dep in $(sed -n 's/^\(Requires\|Wants\)=//p' "$units/$unit"); do boot_start "$dep" || return 1; done
+    for dep in $(sed -n 's/^After=//p' "$units/$unit"); do
+      if [[ $dep == google-startup-scripts.service ]]; then
+        echo "$unit waits for $dep, which never runs in this boot" >> "$boot_log"
+        return 1
+      fi
+      [[ $dep != *.service || ! -f $units/$dep ]] || boot_start "$dep" || return 1
+    done
+    for other in "${wanted[@]}"; do
+      if grep -q "^Before=.*$unit" "$units/$other"; then boot_start "$other" || return 1; fi
+    done
+    case $unit in
+      showcase-install.service)
+        exec_line=$(sed -n 's/^ExecStart=//p' "$units/$unit")
+        [[ $exec_line == '/usr/local/sbin/showcase-install --reconcile' ]] || return 1
+        bash "$tmp/startup" --reconcile </dev/null >> "$boot_log" 2>&1 || return 1
+        ;;
+      showcase-stack.service) systemctl start showcase-stack.service >> "$boot_log" 2>&1 || return 1 ;;
+    esac
+  }
+  printf 'inactive\n' > "$tmp/stack"
+  for unit in "${wanted[@]}"; do boot_start "$unit" || { cat "$boot_log" >&2; return 1; }; done
+  [[ $(readlink "$root/current") == "$root/releases/$digest" && $(cat "$tmp/stack") == active ]] || {
+    echo "FAIL: the stack is not on the metadata digest after boot" >&2
+    return 1
+  }
+}
+third_digest_release() {
+  printf 'third release\n' > "$tmp/archive/release-name"
+  tar -czf "$tmp/http/fixture/source.tar.gz" -C "$tmp/archive" .
+  digest=$(shasum -a 256 "$tmp/http/fixture/source.tar.gz" | cut -d ' ' -f1)
+  [[ ! -e $root/releases/$digest ]]
+  printf '%s' "$digest" > "$attrs/showcase-sha256"
+}
+third_digest_release
+printf 'inactive\n' > "$tmp/google"
+record 'a boot where google-startup-scripts never runs still installs the new digest before the stack' boot_without_google
+if (( failures != 0 )); then exit 1; fi
+[[ $(cat "$root/current/release-name") == 'third release' ]]
+# The reconcile installed the real check script; use the path-redirected copy again.
+cp "$tmp/check-digest" "$tmp/usr/local/sbin/showcase-check-digest"
 
 mv "$attrs/showcase-src" "$tmp/showcase-src"
 bash "$tmp/startup" --reconcile </dev/null
