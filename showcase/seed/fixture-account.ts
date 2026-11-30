@@ -54,6 +54,15 @@ export async function createFixtureAccount(network: TestNetwork, handle: string,
     repoRev: commit.rev,
   })
   await sequencer.sequenceAccountCreation(did, normalizedHandle, commit)
+  /*
+   * Mark the email confirmed. The app shows its "Please verify your email"
+   * sheet for any signed-in account whose session says emailConfirmed false
+   * (src/state/shell/reminders.ts), and that sheet stops a measured run.
+   * The token is minted and consumed here, so no mail is sent. The PDS keeps
+   * the confirmation time outside the repo, so no record or CID changes.
+   */
+  const confirmToken = await accountManager.createEmailToken(did, 'confirm_email')
+  await accountManager.confirmEmail(did, email, confirmToken)
   agent.sessionManager.session = {...session, did, handle: normalizedHandle, email, active: true}
   return {agent, did}
 }

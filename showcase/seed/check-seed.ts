@@ -36,6 +36,8 @@ async function buildRecords(now: number) {
   const replies: {handle: string; timestamp: number}[] = []
   const rotation = await Secp256k1Keypair.create()
   const operations = new Map<string, PlcOperation>()
+  const emails = new Map<string, string>()
+  const confirmed = new Set<string>()
   const pds = {
     url: service,
     ctx: {
@@ -69,8 +71,18 @@ async function buildRecords(now: number) {
         async normalizeAndValidateHandle(handle: string) {
           return handle
         },
-        async createAccountAndSession({did, handle}: {did: string; handle: string}) {
+        async createAccountAndSession({did, handle, email}: {did: string; handle: string; email: string}) {
+          emails.set(did, email)
           return session(did, handle)
+        },
+        async createEmailToken(did: string, purpose: string) {
+          assert.equal(purpose, 'confirm_email')
+          return `token-for-${did}`
+        },
+        async confirmEmail(did: string, email: string, token: string) {
+          assert.equal(email, emails.get(did), `Confirm the address the account was created with (${did})`)
+          assert.equal(token, `token-for-${did}`, 'Confirm with the token minted for this account')
+          confirmed.add(did)
         },
       },
       sequencer: {async sequenceAccountCreation() {}},
@@ -183,6 +195,9 @@ async function buildRecords(now: number) {
     }
     replies.sort((a, b) => a.timestamp - b.timestamp)
     assert.equal(replies.at(-1)?.handle, 'quiet-orchard.test')
+    // The app opens its "verify your email" sheet for any unconfirmed account.
+    assert.deepEqual([...confirmed].sort(), [...handles.keys()].sort(),
+      'Every fixture account, including the reader, must have a confirmed email')
     return {handles, records}
   } finally {
     fetch.mock.restore()

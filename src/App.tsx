@@ -15,6 +15,7 @@ import {BackgroundNotificationPreferencesProvider} from '@bsky.app/expo-backgrou
 import {useLingui} from '@lingui/react/macro'
 
 import {Provider as HideBottomBarBorderProvider} from '#/lib/hooks/useHideBottomBarBorder'
+import {useShowcaseSignIn} from '#/lib/hooks/useShowcaseSignIn'
 import {QueryProvider} from '#/lib/react-query'
 import {ThemeProvider} from '#/lib/ThemeContext'
 import {Provider as TranslateOnDeviceProvider} from '#/lib/translation'
@@ -115,6 +116,7 @@ function InnerApp() {
   const theme = useColorModeTheme()
   const {t: l} = useLingui()
   const hasCheckedLanding = useLandingEntry()
+  useShowcaseSignIn()
 
   // init
   useEffect(() => {

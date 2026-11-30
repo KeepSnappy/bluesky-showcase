@@ -1,13 +1,19 @@
 import {readFile} from 'node:fs/promises'
 
 import type {AppBskyFeedPost, TestNetwork} from '../../dev-env/showcase-deps.ts'
+import {
+  SHOWCASE_FIXTURE_PASSWORD,
+  SHOWCASE_READER_HANDLE,
+} from '../../src/showcase/fixture.ts'
 import {createFixtureAccount} from './fixture-account.ts'
 
 export const SEARCH_QUERY = 'lumenfern'
-export const READER_HANDLE = 'showcase-reader.test'
+// The app signs in with these two values (src/lib/hooks/useShowcaseSignIn.ts),
+// so the seed and the app read one definition.
+export const READER_HANDLE = SHOWCASE_READER_HANDLE
 export const PROFILE_HANDLE = 'lumenfern-studio.test'
 export const THREAD_ROOT_RANK = 28
-export const FIXTURE_PASSWORD = 'showcase-local-fixture-2025'
+export const FIXTURE_PASSWORD = SHOWCASE_FIXTURE_PASSWORD
 const POST_COLLECTION = 'app.bsky.feed.post'
 const EPOCH = Date.UTC(2025, 0, 12)
 const TID_ALPHABET = '234567abcdefghijklmnopqrstuvwxyz'

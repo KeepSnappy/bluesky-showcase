@@ -29,7 +29,7 @@ import {Envelope_Stroke2_Corner0_Rounded as EmailIcon} from '#/components/icons/
 import {createStaticClick, InlineLinkText} from '#/components/Link'
 import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
-import {IS_IOS, IS_NATIVE, SHOWCASE_PDS} from '#/env'
+import {IS_IOS, IS_NATIVE, IS_SHOWCASE, SHOWCASE_PDS} from '#/env'
 import {type com} from '#/lexicons'
 import {ConfirmHostingProviderDialog} from './components/ConfirmHostingProviderDialog'
 import {HostingProviderDialog} from './components/HostingProviderDialog'
@@ -313,9 +313,10 @@ export const LoginForm = ({
             autoCapitalize="none"
             autoFocus={!IS_IOS && !initialHandle}
             autoCorrect={false}
-            autoComplete="username"
+            autoComplete={IS_SHOWCASE ? 'off' : 'username'}
+            importantForAutofill={IS_SHOWCASE ? 'no' : undefined}
             returnKeyType="next"
-            textContentType="username"
+            textContentType={IS_SHOWCASE ? 'none' : 'username'}
             value={identifier}
             onChangeText={v => {
               setIdentifier(v)
@@ -366,7 +367,9 @@ export const LoginForm = ({
           label={l`Password`}
           placeholder={null}
           autoFocus={!IS_IOS && !!initialHandle}
-          autoComplete="current-password"
+          autoComplete={IS_SHOWCASE ? 'off' : 'current-password'}
+          importantForAutofill={IS_SHOWCASE ? 'no' : undefined}
+          textContentType={IS_SHOWCASE ? 'none' : undefined}
           returnKeyType="done"
           enablesReturnKeyAutomatically={true}
           value={password}
