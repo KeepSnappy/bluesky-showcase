@@ -1,10 +1,23 @@
 import Foundation
 
+/// The defaults the app shares with its extensions.
+///
+/// The Showcase build overrides the group through the BlueskyAppGroup Info.plist
+/// key. An empty value means "no app group" (Showcase is signed with a wildcard
+/// profile that cannot carry one, and has no extension to share with), so the
+/// app's own standard defaults are used. Without the key, the upstream group.
+func blueskySharedDefaults() -> UserDefaults? {
+  let group = (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky"
+  if group.isEmpty {
+    return UserDefaults.standard
+  }
+  return UserDefaults(suiteName: group)
+}
+
 public class SharedPrefs {
   public static let shared = SharedPrefs()
 
-  // The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
-  private let defaults = UserDefaults(suiteName: (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky")
+  private let defaults = blueskySharedDefaults()
 
   init() {
     if defaults == nil {

@@ -81,7 +81,7 @@ import {
   setupDeviceId,
 } from '#/analytics'
 import {getDeviceId} from '#/analytics/identifiers'
-import {IS_ANDROID, IS_IOS} from '#/env'
+import {IS_ANDROID, IS_IOS, IS_SHOWCASE} from '#/env'
 import {
   prefetchLiveEvents,
   Provider as LiveEventsProvider,
@@ -174,7 +174,10 @@ function InnerApp() {
                                                 <MutedThreadsProvider>
                                                   <ProgressGuideProvider>
                                                     <ServiceAccountManager>
-                                                      <TrendingTopicsWidgetSync />
+                                                      {/* Showcase builds no widget extension */}
+                                                      {!IS_SHOWCASE && (
+                                                        <TrendingTopicsWidgetSync />
+                                                      )}
                                                       <EmailVerificationProvider>
                                                         <HideBottomBarBorderProvider>
                                                           <GlobalGestureEventsProvider>
