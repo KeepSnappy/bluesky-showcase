@@ -228,7 +228,7 @@ module.exports = function (_config) {
           backgroundColor: '#006AFF',
         },
         googleServicesFile: './google-services.json',
-        package: 'xyz.blueskyweb.app',
+        package: ids.ANDROID_PACKAGE,
         blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
         intentFilters: IS_SHOWCASE
           ? []
@@ -636,8 +636,14 @@ module.exports = function (_config) {
                       'com.apple.developer.parent-application-identifiers': [
                         ids.PARENT_APPLICATION_IDENTIFIER,
                       ],
-                      'com.apple.developer.associated-domains':
-                        ASSOCIATED_DOMAINS,
+                      // Showcase does not own these domains, and its signing
+                      // team cannot provision them.
+                      ...(IS_SHOWCASE
+                        ? {}
+                        : {
+                            'com.apple.developer.associated-domains':
+                              ASSOCIATED_DOMAINS,
+                          }),
                     },
                   },
                 ],

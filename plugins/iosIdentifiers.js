@@ -1,11 +1,13 @@
 /**
- * Every iOS bundle id, app group and keychain group in one place.
+ * Every iOS bundle id, app group and keychain group, plus the Android package,
+ * in one place.
  *
  * Upstream Bluesky ids are the default. The Showcase build
  * (`EXPO_PUBLIC_SHOWCASE=1`) is signed with a different Apple team, so it must
  * not use `xyz.blueskyweb.app*` or `group.app.bsky`; it moves all of them to
- * the `com.keepsnappy.showcase` namespace. Non-Showcase builds get exactly the
- * upstream values.
+ * the `com.keepsnappy.showcase` namespace. The Android package moves with the
+ * iOS id so the Appium driver can use one app id on both platforms. Non-Showcase
+ * builds get exactly the upstream values.
  *
  * Extension bundle ids are derived from the main one by the plugins
  * (`<bundleIdentifier>.<extensionName>`); they are listed here only for the
@@ -40,6 +42,8 @@ module.exports = {
   APP_GROUP_INFO_PLIST_KEY,
   appGroupInfoPlist,
   BUNDLE_ID,
+  /** Same string as the iOS bundle id on purpose (one app id per flavour). */
+  ANDROID_PACKAGE: BUNDLE_ID,
   WIDGET_BUNDLE_ID: `${BUNDLE_ID}.BlueskyWidgets`,
   SHARE_EXTENSION_BUNDLE_ID: `${BUNDLE_ID}.Share-with-Bluesky`,
   NOTIFICATION_EXTENSION_BUNDLE_ID: `${BUNDLE_ID}.BlueskyNSE`,

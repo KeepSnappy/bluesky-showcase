@@ -1,5 +1,6 @@
-// pins: iOS bundle ids, app group and keychain group per build flavour: the
-// upstream Bluesky ids by default, only com.keepsnappy.showcase* under
+// pins: iOS bundle ids, app group, keychain group, Android package and the App
+// Clip's associated domains per build flavour: the upstream Bluesky values by
+// default, only com.keepsnappy.showcase* (and no Clip domains) under
 // EXPO_PUBLIC_SHOWCASE=1, and no upstream id leaking into a Showcase config.
 const ENV_KEYS = [
   'EXPO_PUBLIC_SHOWCASE',
@@ -59,6 +60,9 @@ function iosIdsOf(expo) {
       clip: clip.entitlements['com.apple.security.application-groups'],
     },
     infoPlistGroup: expo.ios.infoPlist.BlueskyAppGroup,
+    androidPackage: expo.android.package,
+    clipAssociatedDomains:
+      clip.entitlements['com.apple.developer.associated-domains'],
   }
 }
 
@@ -80,6 +84,13 @@ it('keeps the upstream Bluesky ids and sets no runtime group key by default', ()
       clip: ['group.app.bsky'],
     },
     infoPlistGroup: undefined,
+    androidPackage: 'xyz.blueskyweb.app',
+    clipAssociatedDomains: [
+      'applinks:bsky.app',
+      'applinks:staging.bsky.app',
+      'appclips:bsky.app',
+      'appclips:go.bsky.app',
+    ],
   })
   expect(ids.appGroupInfoPlist).toEqual({})
 })
@@ -102,6 +113,8 @@ it('moves every iOS id, app group and keychain group to com.keepsnappy.showcase 
       clip: ['group.com.keepsnappy.showcase'],
     },
     infoPlistGroup: 'group.com.keepsnappy.showcase',
+    androidPackage: 'com.keepsnappy.showcase',
+    clipAssociatedDomains: undefined,
   })
   expect(ids.appGroupInfoPlist).toEqual({
     BlueskyAppGroup: 'group.com.keepsnappy.showcase',
@@ -110,10 +123,7 @@ it('moves every iOS id, app group and keychain group to com.keepsnappy.showcase 
 
 it('leaves no upstream iOS id or group in a Showcase config', () => {
   const {expo} = loadConfig(true)
-  // The Android package stays upstream (not part of the iOS id move).
-  const {android, ...rest} = expo
-  const text = JSON.stringify(rest)
-  expect(android.package).toBe('xyz.blueskyweb.app')
+  const text = JSON.stringify(expo)
   expect(text).not.toMatch(/group\.app\.bsky/)
   expect(text).not.toMatch(/xyz\.blueskyweb\.app/)
 })

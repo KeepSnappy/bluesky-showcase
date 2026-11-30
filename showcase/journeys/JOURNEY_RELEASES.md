@@ -1,5 +1,16 @@
 # Showcase journey releases
 
+## Version `71c402bea488`
+
+Previous version `1c84c6758342`. The only change is the app id the journey
+launches: `app.bundleId` is now `com.keepsnappy.showcase` (was
+`xyz.blueskyweb.app`) on iOS and Android, because the Showcase build moved to
+that id (iOS signing uses another Apple team; Android follows so the driver
+keeps one id for both platforms). Step names, gestures, selectors and measured
+windows are unchanged. The content hash changes because the id is part of the
+journey source; it applies only to builds with the new id, so there is no
+same-series comparison with builds that carry the old one.
+
 ## Version `1c84c6758342`
 
 Previous version `dcf207eb06de`. On iOS and Android, `feed.scroll`,

@@ -18,7 +18,14 @@ const withClipEntitlements = (config, {targetName}) => {
       'com.apple.developer.parent-application-identifiers': [
         `$(AppIdentifierPrefix)${config.ios.bundleIdentifier}`,
       ],
-      'com.apple.developer.associated-domains': config.ios.associatedDomains,
+      // Omitted when there are none (Showcase), so the Clip does not claim
+      // domains the signing team cannot provision.
+      ...(config.ios.associatedDomains?.length
+        ? {
+            'com.apple.developer.associated-domains':
+              config.ios.associatedDomains,
+          }
+        : {}),
     }
 
     fs.mkdirSync(path.dirname(entitlementsPath), {

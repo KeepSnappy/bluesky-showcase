@@ -1,5 +1,5 @@
 app:
-  bundle_id: xyz.blueskyweb.app
+  bundle_id: com.keepsnappy.showcase
   scheme: bluesky
   wait_for_activation: true
 repetitions: 5
