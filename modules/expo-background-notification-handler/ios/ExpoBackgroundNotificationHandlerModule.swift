@@ -1,6 +1,9 @@
 import ExpoModulesCore
 
 // The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
+// An empty value means no app group (Showcase is signed with a wildcard profile
+// that cannot carry one, and has no notification extension to share with), so
+// the app's own standard defaults are used.
 let APP_GROUP = (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky"
 
 let DEFAULTS: [String: Any] = [
@@ -23,7 +26,7 @@ let DEFAULTS: [String: Any] = [
  * or killed
  */
 public class ExpoBackgroundNotificationHandlerModule: Module {
-  let userDefaults = UserDefaults(suiteName: APP_GROUP)
+  let userDefaults: UserDefaults? = APP_GROUP.isEmpty ? UserDefaults.standard : UserDefaults(suiteName: APP_GROUP)
 
   public func definition() -> ModuleDefinition {
     Name("ExpoBackgroundNotificationHandler")

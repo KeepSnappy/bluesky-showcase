@@ -64,6 +64,30 @@ module.exports = function (_config) {
 
   const USE_SENTRY = !IS_SHOWCASE && Boolean(process.env.SENTRY_AUTH_TOKEN)
 
+  /**
+   * Showcase iOS builds are signed with a wildcard development profile, which
+   * cannot carry app groups, push, associated domains, App Clips or extension
+   * bundle ids. So Showcase builds no extension at all: no widget, share
+   * extension, notification service extension or App Clip.
+   *
+   * @template T
+   * @param {T[]} plugins
+   * @returns {T[]}
+   */
+  const omitShowcaseExtensions = plugins =>
+    IS_SHOWCASE
+      ? plugins.filter(
+          plugin =>
+            ![
+              './plugins/withTrendingWidget.js',
+              'expo-widgets',
+              './plugins/starterPackAppClipExtension/withStarterPackAppClip.js',
+              './plugins/shareExtension/withShareExtensions.js',
+              './plugins/notificationsExtension/withNotificationsExtension.js',
+            ].includes(Array.isArray(plugin) ? plugin[0] : String(plugin)),
+        )
+      : plugins
+
   const IOS_ICON_FILE =
     PLATFORM === 'web' // web build doesn't like .icon files
       ? './assets/app-icons/ios_icon_default_next.png'
@@ -159,15 +183,19 @@ module.exports = function (_config) {
             'zh-Hant',
           ],
         },
-        associatedDomains: IS_SHOWCASE ? [] : ASSOCIATED_DOMAINS,
-        entitlements: {
-          'com.apple.developer.kernel.increased-memory-limit': true,
-          'com.apple.developer.kernel.extended-virtual-addressing': true,
-          'com.apple.security.application-groups': [ids.APP_GROUP],
-          'com.apple.developer.usernotifications.communication': true,
-          // 'com.apple.developer.device-information.user-assigned-device-name': true,
-          'com.apple.developer.declared-age-range': true,
-        },
+        // Showcase: a wildcard development profile carries none of these
+        // capabilities, and even an empty associatedDomains writes the key.
+        ...(IS_SHOWCASE ? {} : {associatedDomains: ASSOCIATED_DOMAINS}),
+        entitlements: IS_SHOWCASE
+          ? {}
+          : {
+              'com.apple.developer.kernel.increased-memory-limit': true,
+              'com.apple.developer.kernel.extended-virtual-addressing': true,
+              'com.apple.security.application-groups': [ids.APP_GROUP],
+              'com.apple.developer.usernotifications.communication': true,
+              // 'com.apple.developer.device-information.user-assigned-device-name': true,
+              'com.apple.developer.declared-age-range': true,
+            },
         privacyManifests: {
           NSPrivacyCollectedDataTypes: [
             {
@@ -274,7 +302,7 @@ module.exports = function (_config) {
           : undefined,
         checkAutomatically: 'NEVER',
       },
-      plugins: [
+      plugins: omitShowcaseExtensions([
         [
           '@keepsnappy/react-native',
           {
@@ -447,6 +475,8 @@ module.exports = function (_config) {
             icon: './assets/icon-android-notification.png',
             color: '#1185fe',
             sounds: PLATFORM === 'ios' ? ['assets/dm.aiff'] : ['assets/dm.mp3'],
+            // Showcase: no push, so no aps-environment entitlement.
+            ...(IS_SHOWCASE ? {enableRemoteNotifications: false} : {}),
           },
         ],
         './plugins/starterPackAppClipExtension/withStarterPackAppClip.js',
@@ -607,7 +637,7 @@ module.exports = function (_config) {
               'I agree to allow Bluesky to use my contacts for friend discovery until I opt out.',
           },
         ],
-      ],
+      ]),
       extra: {
         eas: {
           build: {
@@ -647,7 +677,7 @@ module.exports = function (_config) {
                           }),
                     },
                   },
-                ],
+                ].filter(() => !IS_SHOWCASE),
               },
             },
           },

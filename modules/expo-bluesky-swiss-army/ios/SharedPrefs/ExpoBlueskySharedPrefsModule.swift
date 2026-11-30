@@ -3,7 +3,8 @@ import ExpoModulesCore
 
 public class ExpoBlueskySharedPrefsModule: Module {
   // The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
-  let defaults = UserDefaults(suiteName: (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky")
+  // An empty value means no app group: see blueskySharedDefaults().
+  let defaults = blueskySharedDefaults()
 
   func getDefaults(_ info: String = "(no info)") -> UserDefaults? {
     guard let defaults = self.defaults else {

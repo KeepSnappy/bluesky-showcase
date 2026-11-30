@@ -9,6 +9,12 @@
  * iOS id so the Appium driver can use one app id on both platforms. Non-Showcase
  * builds get exactly the upstream values.
  *
+ * Showcase also builds no extension (widget, share, notification service, App
+ * Clip) and carries no app group, push or associated-domains entitlement, so
+ * it can be signed with a wildcard development profile. The extension ids and
+ * `APP_GROUP` below are then unused under Showcase; app.config.js drops every
+ * place that would use them.
+ *
  * Extension bundle ids are derived from the main one by the plugins
  * (`<bundleIdentifier>.<extensionName>`); they are listed here only for the
  * `eas.build.experimental.ios.appExtensions` block in app.config.js.
@@ -30,11 +36,15 @@ const APP_GROUP_INFO_PLIST_KEY = 'BlueskyAppGroup'
 
 /**
  * Info.plist entries that tell the native code which app group to use.
- * Empty for non-Showcase so their generated plists stay identical.
+ * Empty for non-Showcase so their generated plists stay identical (the Swift
+ * code then uses the upstream group).
+ *
+ * Showcase is signed with a wildcard development profile, which cannot carry
+ * an app group, and it builds no extension to share with. An empty value tells
+ * the Swift code to use the app's own standard UserDefaults instead of an
+ * app-group suite.
  */
-const appGroupInfoPlist = IS_SHOWCASE
-  ? {[APP_GROUP_INFO_PLIST_KEY]: APP_GROUP}
-  : {}
+const appGroupInfoPlist = IS_SHOWCASE ? {[APP_GROUP_INFO_PLIST_KEY]: ''} : {}
 
 module.exports = {
   IS_SHOWCASE,

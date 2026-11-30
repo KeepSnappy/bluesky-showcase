@@ -1,7 +1,8 @@
 // pins: iOS bundle ids, app group, keychain group, Android package and the App
 // Clip's associated domains per build flavour: the upstream Bluesky values by
-// default, only com.keepsnappy.showcase* (and no Clip domains) under
-// EXPO_PUBLIC_SHOWCASE=1, and no upstream id leaking into a Showcase config.
+// default; under EXPO_PUBLIC_SHOWCASE=1 only com.keepsnappy.showcase, no
+// extension, and none of the capabilities a wildcard development profile
+// cannot carry (app group, push, associated domains, App Clip, memory limits).
 const ENV_KEYS = [
   'EXPO_PUBLIC_SHOWCASE',
   'EXPO_PUBLIC_SHOWCASE_PDS',
@@ -36,6 +37,10 @@ function loadConfig(showcase) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ids = require('./iosIdentifiers')
   return {expo: config.expo, ids}
+}
+
+function pluginName(plugin) {
+  return Array.isArray(plugin) ? plugin[0] : plugin
 }
 
 function iosIdsOf(expo) {
@@ -95,35 +100,86 @@ it('keeps the upstream Bluesky ids and sets no runtime group key by default', ()
   expect(ids.appGroupInfoPlist).toEqual({})
 })
 
-it('moves every iOS id, app group and keychain group to com.keepsnappy.showcase under Showcase', () => {
-  const {expo, ids} = loadConfig(true)
-  expect(iosIdsOf(expo)).toEqual({
-    app: 'com.keepsnappy.showcase',
-    widget: 'com.keepsnappy.showcase.BlueskyWidgets',
-    share: 'com.keepsnappy.showcase.Share-with-Bluesky',
-    nse: 'com.keepsnappy.showcase.BlueskyNSE',
-    clip: 'com.keepsnappy.showcase.AppClip',
-    clipParent: 'com.keepsnappy.showcase',
-    keychainParent: ['$(AppIdentifierPrefix)com.keepsnappy.showcase'],
-    groups: {
-      app: ['group.com.keepsnappy.showcase'],
-      widget: ['group.com.keepsnappy.showcase'],
-      share: ['group.com.keepsnappy.showcase'],
-      nse: ['group.com.keepsnappy.showcase'],
-      clip: ['group.com.keepsnappy.showcase'],
-    },
-    infoPlistGroup: 'group.com.keepsnappy.showcase',
-    androidPackage: 'com.keepsnappy.showcase',
-    clipAssociatedDomains: undefined,
-  })
-  expect(ids.appGroupInfoPlist).toEqual({
-    BlueskyAppGroup: 'group.com.keepsnappy.showcase',
-  })
+it('keeps every upstream extension, capability and plugin by default', () => {
+  const {expo} = loadConfig(false)
+  const names = expo.plugins.map(pluginName)
+  expect(names).toEqual(
+    expect.arrayContaining([
+      './plugins/withTrendingWidget.js',
+      'expo-widgets',
+      './plugins/starterPackAppClipExtension/withStarterPackAppClip.js',
+      './plugins/shareExtension/withShareExtensions.js',
+      './plugins/notificationsExtension/withNotificationsExtension.js',
+    ]),
+  )
+  expect(
+    expo.extra.eas.build.experimental.ios.appExtensions.map(e => e.targetName),
+  ).toEqual(['Share-with-Bluesky', 'BlueskyNSE', 'BlueskyClip'])
+  expect(Object.keys(expo.ios.entitlements).sort()).toEqual([
+    'com.apple.developer.declared-age-range',
+    'com.apple.developer.kernel.extended-virtual-addressing',
+    'com.apple.developer.kernel.increased-memory-limit',
+    'com.apple.developer.usernotifications.communication',
+    'com.apple.security.application-groups',
+  ])
+  expect(expo.ios.associatedDomains).toEqual([
+    'applinks:bsky.app',
+    'applinks:staging.bsky.app',
+    'appclips:bsky.app',
+    'appclips:go.bsky.app',
+  ])
+  // push stays on: expo-notifications gets no enableRemoteNotifications option
+  const notifications = expo.plugins.find(
+    p => pluginName(p) === 'expo-notifications',
+  )
+  expect(notifications[1]).not.toHaveProperty('enableRemoteNotifications')
 })
 
-it('leaves no upstream iOS id or group in a Showcase config', () => {
+it('builds no extension and carries no wildcard-incompatible capability under Showcase', () => {
+  const {expo, ids} = loadConfig(true)
+  const names = expo.plugins.map(pluginName)
+
+  // one bundle id: the app itself, no widget, share, NSE or App Clip
+  expect(expo.ios.bundleIdentifier).toBe('com.keepsnappy.showcase')
+  expect(expo.android.package).toBe('com.keepsnappy.showcase')
+  expect(expo.extra.eas.build.experimental.ios.appExtensions).toEqual([])
+  for (const gone of [
+    './plugins/withTrendingWidget.js',
+    'expo-widgets',
+    './plugins/starterPackAppClipExtension/withStarterPackAppClip.js',
+    './plugins/shareExtension/withShareExtensions.js',
+    './plugins/notificationsExtension/withNotificationsExtension.js',
+  ]) {
+    expect(names).not.toContain(gone)
+  }
+
+  // no app group, push, associated domains, App Clip link or memory limits:
+  // a wildcard development profile cannot carry them
+  expect(expo.ios.entitlements).toEqual({})
+  expect(expo.ios).not.toHaveProperty('associatedDomains')
+  const notifications = expo.plugins.find(
+    p => pluginName(p) === 'expo-notifications',
+  )
+  expect(notifications[1].enableRemoteNotifications).toBe(false)
+
+  // no app group at runtime: an empty key makes the Swift code use the app's
+  // own standard UserDefaults
+  expect(expo.ios.infoPlist.BlueskyAppGroup).toBe('')
+  expect(ids.appGroupInfoPlist).toEqual({BlueskyAppGroup: ''})
+
+  // the plugins that stay do not need a capability
+  expect(names).toEqual(
+    expect.arrayContaining(['expo-notifications', 'expo-font']),
+  )
+})
+
+it('leaves no upstream iOS id, group or capability in a Showcase config', () => {
   const {expo} = loadConfig(true)
   const text = JSON.stringify(expo)
   expect(text).not.toMatch(/group\.app\.bsky/)
   expect(text).not.toMatch(/xyz\.blueskyweb\.app/)
+  expect(text).not.toMatch(/group\.com\.keepsnappy\.showcase/)
+  expect(text).not.toMatch(/application-groups/)
+  expect(text).not.toMatch(/associated-domains/)
+  expect(text).not.toMatch(/aps-environment/)
 })
