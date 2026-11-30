@@ -3,7 +3,8 @@ import WebKit
 import StoreKit
 
 class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
-  let defaults = UserDefaults(suiteName: "group.app.bsky")
+  // The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
+  let defaults = UserDefaults(suiteName: (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky")
 
   var window: UIWindow
   var webView: WKWebView?

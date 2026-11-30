@@ -2,7 +2,8 @@ import Intents
 import UIKit
 import UserNotifications
 
-let APP_GROUP = "group.app.bsky"
+// The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
+let APP_GROUP = (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky"
 typealias ContentHandler = (UNNotificationContent) -> Void
 
 // This extension allows us to do some processing of the received notification

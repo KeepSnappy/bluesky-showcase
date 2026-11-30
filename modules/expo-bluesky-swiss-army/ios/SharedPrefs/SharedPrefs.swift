@@ -3,7 +3,8 @@ import Foundation
 public class SharedPrefs {
   public static let shared = SharedPrefs()
 
-  private let defaults = UserDefaults(suiteName: "group.app.bsky")
+  // The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
+  private let defaults = UserDefaults(suiteName: (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky")
 
   init() {
     if defaults == nil {

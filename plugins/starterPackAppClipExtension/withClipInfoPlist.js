@@ -4,6 +4,8 @@ const plist = require('@expo/plist')
 const path = require('path')
 const fs = require('fs')
 
+const {appGroupInfoPlist} = require('../iosIdentifiers')
+
 const withClipInfoPlist = (config, {targetName}) => {
   return withInfoPlist(config, config => {
     const targetPath = path.join(
@@ -32,6 +34,8 @@ const withClipInfoPlist = (config, {targetName}) => {
       'UISupportedInterfaceOrientations~ipad':
         config.modResults['UISupportedInterfaceOrientations~ipad'],
       UIRequiresFullScreen: config.modResults.UIRequiresFullScreen,
+      // Showcase only: tells ViewController.swift which app group to use.
+      ...appGroupInfoPlist,
     })
 
     fs.mkdirSync(path.dirname(targetPath), {recursive: true})
