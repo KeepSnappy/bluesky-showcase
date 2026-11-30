@@ -1,6 +1,7 @@
 import ExpoModulesCore
 
-let APP_GROUP = "group.app.bsky"
+// The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
+let APP_GROUP = (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky"
 
 let DEFAULTS: [String: Any] = [
   "playSoundChat": true,

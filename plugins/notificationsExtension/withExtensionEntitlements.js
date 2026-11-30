@@ -3,6 +3,8 @@ const plist = require('@expo/plist')
 const path = require('path')
 const fs = require('fs')
 
+const {APP_GROUP} = require('../iosIdentifiers')
+
 const withExtensionEntitlements = (config, {extensionName}) => {
   return withInfoPlist(config, config => {
     const extensionEntitlementsPath = path.join(
@@ -12,7 +14,7 @@ const withExtensionEntitlements = (config, {extensionName}) => {
     )
 
     const notificationsExtensionEntitlements = {
-      'com.apple.security.application-groups': [`group.app.bsky`],
+      'com.apple.security.application-groups': [APP_GROUP],
     }
 
     fs.mkdirSync(path.dirname(extensionEntitlementsPath), {

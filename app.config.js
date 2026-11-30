@@ -1,5 +1,6 @@
 // @ts-check
 const pkg = require('./package.json')
+const ids = require('./plugins/iosIdentifiers')
 
 /**
  * @param {import('@expo/config-types').ExpoConfig} _config
@@ -85,7 +86,7 @@ module.exports = function (_config) {
       primaryColor: '#006AFF',
       ios: {
         supportsTablet: true,
-        bundleIdentifier: 'xyz.blueskyweb.app',
+        bundleIdentifier: ids.BUNDLE_ID,
         appleTeamId: process.env.EXPO_APPLE_TEAM_ID,
         config: {
           usesNonExemptEncryption: false,
@@ -95,6 +96,8 @@ module.exports = function (_config) {
           ...(showcaseUsesHttp
             ? {NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}}
             : {}),
+          // Showcase only: the app group the native code reads at runtime.
+          ...ids.appGroupInfoPlist,
           UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait'],
           'UISupportedInterfaceOrientations~ipad': [
             'UIInterfaceOrientationPortrait',
@@ -160,7 +163,7 @@ module.exports = function (_config) {
         entitlements: {
           'com.apple.developer.kernel.increased-memory-limit': true,
           'com.apple.developer.kernel.extended-virtual-addressing': true,
-          'com.apple.security.application-groups': ['group.app.bsky'],
+          'com.apple.security.application-groups': [ids.APP_GROUP],
           'com.apple.developer.usernotifications.communication': true,
           // 'com.apple.developer.device-information.user-assigned-device-name': true,
           'com.apple.developer.declared-age-range': true,
@@ -224,8 +227,9 @@ module.exports = function (_config) {
           monochromeImage: './assets/icon-android-monochrome.png',
           backgroundColor: '#006AFF',
         },
-        googleServicesFile: './google-services.json',
-        package: 'xyz.blueskyweb.app',
+        // Showcase: no Firebase (push is off), so no google-services.json for its package.
+        ...(IS_SHOWCASE ? {} : {googleServicesFile: './google-services.json'}),
+        package: ids.ANDROID_PACKAGE,
         blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
         intentFilters: IS_SHOWCASE
           ? []
@@ -332,8 +336,8 @@ module.exports = function (_config) {
         [
           'expo-widgets',
           {
-            bundleIdentifier: 'xyz.blueskyweb.app.BlueskyWidgets',
-            groupIdentifier: 'group.app.bsky',
+            bundleIdentifier: ids.WIDGET_BUNDLE_ID,
+            groupIdentifier: ids.APP_GROUP,
             enableAndroid: true,
             widgets: [
               {
@@ -612,35 +616,35 @@ module.exports = function (_config) {
                 appExtensions: [
                   {
                     targetName: 'Share-with-Bluesky',
-                    bundleIdentifier: 'xyz.blueskyweb.app.Share-with-Bluesky',
+                    bundleIdentifier: ids.SHARE_EXTENSION_BUNDLE_ID,
                     entitlements: {
-                      'com.apple.security.application-groups': [
-                        'group.app.bsky',
-                      ],
+                      'com.apple.security.application-groups': [ids.APP_GROUP],
                     },
                   },
                   {
                     targetName: 'BlueskyNSE',
-                    bundleIdentifier: 'xyz.blueskyweb.app.BlueskyNSE',
+                    bundleIdentifier: ids.NOTIFICATION_EXTENSION_BUNDLE_ID,
                     entitlements: {
-                      'com.apple.security.application-groups': [
-                        'group.app.bsky',
-                      ],
+                      'com.apple.security.application-groups': [ids.APP_GROUP],
                     },
                   },
                   {
                     targetName: 'BlueskyClip',
-                    bundleIdentifier: 'xyz.blueskyweb.app.AppClip',
-                    parentBundleIdentifier: 'xyz.blueskyweb.app',
+                    bundleIdentifier: ids.APP_CLIP_BUNDLE_ID,
+                    parentBundleIdentifier: ids.BUNDLE_ID,
                     entitlements: {
-                      'com.apple.security.application-groups': [
-                        'group.app.bsky',
-                      ],
+                      'com.apple.security.application-groups': [ids.APP_GROUP],
                       'com.apple.developer.parent-application-identifiers': [
-                        '$(AppIdentifierPrefix)xyz.blueskyweb.app',
+                        ids.PARENT_APPLICATION_IDENTIFIER,
                       ],
-                      'com.apple.developer.associated-domains':
-                        ASSOCIATED_DOMAINS,
+                      // Showcase does not own these domains, and its signing
+                      // team cannot provision them.
+                      ...(IS_SHOWCASE
+                        ? {}
+                        : {
+                            'com.apple.developer.associated-domains':
+                              ASSOCIATED_DOMAINS,
+                          }),
                     },
                   },
                 ],

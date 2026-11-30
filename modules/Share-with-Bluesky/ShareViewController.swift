@@ -167,7 +167,9 @@ class ShareViewController: UIViewController {
   }
 
   private func getTempUrl(ext: String) -> URL? {
-    if let dir = FileManager().containerURL(forSecurityApplicationGroupIdentifier: "group.app.bsky") {
+    // The Showcase build overrides the group through the BlueskyAppGroup Info.plist key.
+    let appGroup = (Bundle.main.object(forInfoDictionaryKey: "BlueskyAppGroup") as? String) ?? "group.app.bsky"
+    if let dir = FileManager().containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
       return URL(string: "\(dir.absoluteString)\(ProcessInfo.processInfo.globallyUniqueString).\(ext)")!
     }
     return nil

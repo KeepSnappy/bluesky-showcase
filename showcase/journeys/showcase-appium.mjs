@@ -13,7 +13,7 @@ import {
   Session,
 } from '@keepsnappy/appium-driver'
 
-const app = {bundleId: 'xyz.blueskyweb.app', scheme: 'bluesky://'}
+const app = {bundleId: 'com.keepsnappy.showcase', scheme: 'bluesky://'}
 const readyMs = 30_000
 const home = id('HomeScreen')
 const feed = 'followingFeedPage-feed-flatlist'
