@@ -72,6 +72,14 @@ import {
 
 // The app-wide mock of `multiformats/cid` can't tell a CID from anything else.
 jest.unmock('multiformats/cid')
+let mockIsShowcase = false
+jest.mock('#/env', () =>
+  // A getter, so each test picks Showcase or not. (A getter in an object
+  // literal with a spread is read once by the compiled spread.)
+  Object.defineProperty({...jest.requireActual('#/env')}, 'IS_SHOWCASE', {
+    get: () => mockIsShowcase,
+  }),
+)
 jest.mock('#/state/preferences/languages', () => ({
   getAppLanguageAsContentLanguage: () => '',
   getContentLanguages: () => [],
@@ -285,6 +293,7 @@ const appState = AppState.currentState
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockIsShowcase = false
   mockModerationOpts = MODERATION_OPTS
   mockPreferences = {savedFeeds: [], interests: {tags: []}}
   pageCounts = {timeline: 3, discover: 3, custom: 3}
@@ -511,6 +520,26 @@ describe('Home feed', () => {
       'discover',
       'discover',
     ])
+  })
+
+  it('ends where Following does in a Showcase build, which has no Discover', async () => {
+    setDev(false)
+    mockIsShowcase = true
+    pinFollowingFirst()
+    pageCounts.timeline = 2
+    const {hook, data, fetchNextPage} = await renderFeed('following')
+    await fetchNextPage()
+    await fetchNextPage()
+
+    expect(requested()).toEqual(['timeline undefined', 'timeline timeline:1'])
+    expect(postUris(data()).flat()).toEqual([
+      'at://did:plc:author/app.bsky.feed.post/timeline-1',
+      'at://did:plc:author/app.bsky.feed.post/timeline-2',
+    ])
+    await waitFor(() =>
+      expect(hook.result.current.query.hasNextPage).toBe(false),
+    )
+    expect(hook.result.current.query.isFetchNextPageError).toBe(false)
   })
 
   it('starts again from Following on refetch', async () => {
