@@ -227,7 +227,8 @@ module.exports = function (_config) {
           monochromeImage: './assets/icon-android-monochrome.png',
           backgroundColor: '#006AFF',
         },
-        googleServicesFile: './google-services.json',
+        // Showcase: no Firebase (push is off), so no google-services.json for its package.
+        ...(IS_SHOWCASE ? {} : {googleServicesFile: './google-services.json'}),
         package: ids.ANDROID_PACKAGE,
         blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
         intentFilters: IS_SHOWCASE
