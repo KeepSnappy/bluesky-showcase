@@ -20,7 +20,6 @@ host='<public DNS hostname>'
 bucket='<globally unique private bucket>'
 billing='<approved billing account ID>'
 ctl_member='user:<operator email>'
-farm_member='user:<farm OS Login identity email>'
 
 gcloud projects create "$project" --name='KeepSnappy Showcase'
 gcloud billing projects link "$project" --billing-account="$billing"
@@ -78,27 +77,68 @@ gcp compute instances create "$vm" --zone="$zone" --machine-type=e2-standard-2 \
 ~~~
 
 If the project grants these permissions through existing groups, use those
-grants. Otherwise give the named identities IAP tunnel access and the
-Compute read permissions needed by `gcloud compute ssh`. The operator needs OS
-Admin Login. The farm needs regular OS Login and socket group membership.
-For a service account identity, use the serviceAccount: IAM member prefix.
+grants. Otherwise give the operator IAP tunnel access and the Compute read
+permissions needed by `gcloud compute ssh`, plus OS Admin Login. The farm uses
+its own service account, which gets narrower grants (next block).
 [IAP permissions](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding)
 
 ~~~bash
-for member in "$ctl_member" "$farm_member"; do
-  gcp projects add-iam-policy-binding "$project" \
-    --member="$member" --role=roles/iap.tunnelResourceAccessor
-  gcp projects add-iam-policy-binding "$project" \
-    --member="$member" --role=roles/compute.viewer
-  gcp iam service-accounts add-iam-policy-binding "$sa" \
-    --member="$member" --role=roles/iam.serviceAccountUser
-done
+gcp projects add-iam-policy-binding "$project" \
+  --member="$ctl_member" --role=roles/iap.tunnelResourceAccessor
+gcp projects add-iam-policy-binding "$project" \
+  --member="$ctl_member" --role=roles/compute.viewer
+gcp iam service-accounts add-iam-policy-binding "$sa" \
+  --member="$ctl_member" --role=roles/iam.serviceAccountUser
 gcp projects add-iam-policy-binding "$project" \
   --member="$ctl_member" --role=roles/compute.osAdminLogin
-gcp projects add-iam-policy-binding "$project" \
-  --member="$farm_member" --role=roles/compute.osLogin
 gcp compute ssh "$vm" --zone="$zone" --tunnel-through-iap
 ~~~
+
+### Farm service account
+
+The farm runner (`showcase/farm/bootstrap-gcloud.sh`) acts as
+`showcase-farm@$project.iam.gserviceaccount.com`. It starts and stops the one
+VM, opens the IAP SSH tunnel and uses regular OS Login without sudo. It holds
+exactly these four grants and nothing else:
+
+| Grant | Scope | Why |
+|---|---|---|
+| custom role `showcaseFarmOperator` | the `showcase` instance only | `compute.instances.get`, `.start`, `.stop`, `.osLogin` and `compute.zoneOperations.get` (waits for start and stop). No `osAdminLogin`, so no sudo. |
+| `roles/iap.tunnelResourceAccessor` | project | The IAP tunnel to port 22. An instance-level IAP binding is unavailable through `gcloud` here, and the project holds only this VM. |
+| custom role `showcaseFarmProjectRead` | project | `compute.projects.get` only. `gcloud compute ssh` reads the project metadata (OS Login and SSH key settings), and that permission cannot be granted at instance level. Without it, SSH fails with a project-level permission error. |
+| `roles/iam.serviceAccountUser` (actAs) | the `showcase-source` service account only | OS Login SSH to an instance that runs as a service account requires actAs on that account. |
+
+~~~bash
+farm_sa="showcase-farm@$project.iam.gserviceaccount.com"
+gcp iam service-accounts create showcase-farm --display-name='Showcase farm runner'
+
+gcp iam roles create showcaseFarmOperator --project="$project" \
+  --title='Showcase farm operator' \
+  --permissions=compute.instances.get,compute.instances.start,compute.instances.stop,compute.instances.osLogin,compute.zoneOperations.get
+gcp compute instances add-iam-policy-binding "$vm" --zone="$zone" \
+  --member="serviceAccount:$farm_sa" \
+  --role="projects/$project/roles/showcaseFarmOperator"
+
+gcp projects add-iam-policy-binding "$project" \
+  --member="serviceAccount:$farm_sa" --role=roles/iap.tunnelResourceAccessor
+
+gcp iam roles create showcaseFarmProjectRead --project="$project" \
+  --title='Showcase farm project read' --permissions=compute.projects.get
+gcp projects add-iam-policy-binding "$project" \
+  --member="serviceAccount:$farm_sa" \
+  --role="projects/$project/roles/showcaseFarmProjectRead"
+
+gcp iam service-accounts add-iam-policy-binding "$sa" \
+  --member="serviceAccount:$farm_sa" --role=roles/iam.serviceAccountUser
+~~~
+
+Create one key for the farm identity and keep it where the Showcase tooling
+documents (outside `~/.config` and every repository). Then run
+`bash showcase/farm/bootstrap-gcloud.sh activate <key path>` and
+`first-login`. The first IAP login as the service account creates its OS Login
+user, named `sa_<numeric uniqueId>`. Add that user to the reset group on the VM:
+`sudo gpasswd -a sa_<uniqueId> showcase-reset`. Revoke the key and delete the
+service account when W095 ends.
 
 On the VM, check startup and the listeners before opening HTTPS. The pinned
 Node and pnpm install uses the dev-env lockfile and checks that `better-sqlite3` and
@@ -304,12 +344,14 @@ Confirm regional rates against the billing account.
 ## Updating or diagnosing the VM
 
 For another release, upload a fresh tarball and update both metadata values and
-the startup script from the same checkout in one command. The stack waits for
-`showcase-install.service` on each boot. It reads the current metadata and
-installs any missing digest before switching the active symlink and letting
-the stack start. Before every process start, including resets and automatic
-restarts, the stack checks the live digest again. A mismatch or failed metadata
-lookup keeps the stack down.
+the startup script from the same checkout in one command. `showcase-install.service`
+is enabled (`WantedBy=multi-user.target`, `Before=showcase-stack.service`) and
+runs on every boot by itself. It does not depend on Google's startup runner
+(`google-startup-scripts.service`) running, only on the shared installer lock.
+It reads the current metadata and installs any missing digest before switching
+the active symlink and letting the stack start. Before every process start,
+including resets and automatic restarts, the stack checks the live digest
+again. A mismatch or failed metadata lookup keeps the stack down.
 
 ~~~bash
 gcp compute instances add-metadata "$vm" --zone="$zone" \
@@ -317,17 +359,21 @@ gcp compute instances add-metadata "$vm" --zone="$zone" \
   --metadata-from-file=startup-script=showcase/vm/startup.sh
 ~~~
 
-For the first rollout onto a VM with the older units, start it and apply the
-new metadata startup script once while the VM is idle, then stop it. On the
-next start, use `showcase-ready` to confirm the new units are active. To prove
-the boot path, repeat with a different committed archive and digest while the
-VM is stopped, and confirm readiness at the new digest on the next start.
+For the first rollout onto a VM with the older units (those where
+`systemctl is-enabled showcase-install.service` prints `static`), start it with
+the new metadata and run `sudo google_metadata_script_runner startup` once while
+the VM is idle. That run installs and enables the new units. Then stop it. The
+rollout itself cannot rely on the boot path, because the units on disk are
+still the old ones. To prove the boot path, set a different committed archive
+and digest while the VM is stopped, start it, run `showcase-ready` and expect
+the new digest with no manual step.
 On an already running VM, `sudo google_metadata_script_runner startup`
 applies the change and queues the stack restart. Use the readiness check to
 confirm it completed.
 
 | Symptom | VM command |
 |---|---|
+| Boot did not reconcile the digest | sudo systemctl is-enabled showcase-install.service showcase-stack.service; sudo journalctl -b -u showcase-install.service; systemctl list-jobs |
 | Bootstrap or source download | sudo journalctl -b -u google-startup-scripts.service -u showcase-install.service |
 | Seed or runner | sudo journalctl -b -u showcase-stack.service |
 | Invalid TLS or upstream failures | sudo journalctl -b -u caddy.service |
