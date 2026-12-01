@@ -113,6 +113,27 @@ reset_vm() {
   [[ "$status" == 204 ]] || die "VM reset returned HTTP $status"
 }
 
+ios_sim() {
+  xcrun simctl --set "$SIMLOCK_IOS_DEVICE_SET" "$@"
+}
+
+terminate_ios() {
+  local error
+  if ! error=$(ios_sim terminate "$SIMULATOR_UDID" "$bundle_id" 2>&1) &&
+      [[ "$error" != *'found nothing to terminate'* ]]; then
+    die "Cannot terminate iOS Showcase: $error"
+  fi
+}
+
+fresh_android() {
+  local installed
+  installed=$(adb -s "$ANDROID_SERIAL" shell pm list packages "$bundle_id")
+  if printf '%s\n' "$installed" | tr -d '\r' | grep -Fxq "package:$bundle_id"; then
+    adb -s "$ANDROID_SERIAL" uninstall "$bundle_id"
+  fi
+  adb -s "$ANDROID_SERIAL" install "$APP_ANDROID"
+}
+
 cleanup() {
   local result=$?
   trap - EXIT INT TERM
@@ -149,7 +170,6 @@ run_window() {
   loopback --fail "http://127.0.0.1:${APPIUM_PORT:-4767}/status" |
     jq -e '.value.ready == true' >/dev/null || die 'Appium is not ready'
   adb -s "$ANDROID_SERIAL" reverse tcp:8787 tcp:8787
-  adb -s "$ANDROID_SERIAL" install -r "$APP_ANDROID"
 
   export SIMULATOR_UDID SIMLOCK_IOS_DEVICE_SET ANDROID_SERIAL
   export E2E_IOS_DEVICE="$SIMULATOR_UDID" E2E_ANDROID_SERIAL="$ANDROID_SERIAL"
@@ -179,6 +199,10 @@ run_window() {
   for pass in 1 2; do
     pass_dir="$out/pass$pass"
     log="$out/pass$pass.recorder.log"
+    if ios_sim get_app_container "$SIMULATOR_UDID" "$bundle_id" >/dev/null 2>&1; then
+      ios_sim uninstall "$SIMULATOR_UDID" "$bundle_id"
+    fi
+    fresh_android
     reset_vm
     nice -n 15 node "$replay_dir/record.js" --upstream https://showcase.keepsnappy.com \
       --listen 127.0.0.1:8787 --out "$pass_dir" >"$log" 2>&1 &
@@ -186,11 +210,8 @@ run_window() {
     wait_for_recorder
 
     control 'tag?name=ios-fresh'
-    if xcrun simctl --set "$SIMLOCK_IOS_DEVICE_SET" get_app_container "$SIMULATOR_UDID" "$bundle_id" >/dev/null 2>&1; then
-      xcrun simctl --set "$SIMLOCK_IOS_DEVICE_SET" uninstall "$SIMULATOR_UDID" "$bundle_id"
-    fi
-    xcrun simctl --set "$SIMLOCK_IOS_DEVICE_SET" install "$SIMULATOR_UDID" "$APP_IOS"
-    xcrun simctl --set "$SIMLOCK_IOS_DEVICE_SET" launch "$SIMULATOR_UDID" "$bundle_id"
+    ios_sim install "$SIMULATOR_UDID" "$APP_IOS"
+    ios_sim launch "$SIMULATOR_UDID" "$bundle_id"
     sleep 20
 
     # Same prepare command as PR #8's wrapper, with output directed outside its checkout.
@@ -202,11 +223,18 @@ run_window() {
     wdio_run ios ./specs/prepare-session.e2e.js "$pass_dir/ios-wdio-prepare.jsonl"
     wdio_run ios ./specs/feed-tour.e2e.js "$pass_dir/ios-wdio.jsonl"
 
+    terminate_ios
     control 'tag?name=android-prepare'
     e2e_run android "$pass_dir/android-prepare" --tag prepare
     control 'tag?name=android-e2e'
     e2e_journey android "$pass_dir/android-e2e"
 
+    # Prepare signs out, resets the VM, then signs in. Only the access token
+    # from that sign-in can be used by the extras.
+    control 'tag?name=extras-prepare'
+    e2e_run android "$pass_dir/extras-prepare" --tag prepare
+    terminate_ios
+    adb -s "$ANDROID_SERIAL" shell am force-stop "$bundle_id"
     control 'tag?name=extras'
     control extras --max-time 300 | jq -e '.failed == 0' >/dev/null || die "A recorder extra failed. See $log"
     control stop
@@ -214,6 +242,7 @@ run_window() {
     recorder_pid=''
     if grep -q '^RECORD ERROR ' "$log"; then die "Recorder errors. See $log"; fi
   done
+  node "$replay_dir/window-captures.js" no-stale-tokens "$out/pass1" "$out/pass2"
 }
 
 main() {

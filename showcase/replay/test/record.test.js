@@ -8,6 +8,7 @@ import {join} from 'node:path'
 import {once} from 'node:events'
 import {test} from 'node:test'
 import {fileURLToPath} from 'node:url'
+import {assertNoStaleTokens} from '../window-captures.js'
 
 const script = fileURLToPath(new URL('../record.js', import.meta.url))
 
@@ -35,7 +36,10 @@ test('records responses and derives E1–E4 without storing request secrets', {t
       'content-type': 'application/json', 'set-cookie': 'upstream-cookie=secret',
       etag: '"dynamic"', 'atproto-repo-rev': 'dynamic',
     })
-    res.end(JSON.stringify({origin: upstream, image: upstream + '/img/example'}))
+    const session = req.url === '/xrpc/com.atproto.server.createSession'
+      ? {accessJwt: 'test-fresh-auth', refreshJwt: 'test-fresh-refresh'}
+      : {}
+    res.end(JSON.stringify({origin: upstream, image: upstream + '/img/example', ...session}))
   })
   vm.listen(0, '127.0.0.1')
   await once(vm, 'listening')
@@ -65,7 +69,7 @@ test('records responses and derives E1–E4 without storing request secrets', {t
   })
   assert.equal(await (await fetch(base + '/__record/ready')).text(), 'ok')
   assert.equal((await fetch(base + '/__record/tag?name=ios', {method: 'POST'})).status, 204)
-  const headers = {authorization: 'test-request-auth'}
+  const headers = {authorization: 'Bearer test-request-auth'}
   const login = await fetch(base + '/xrpc/login', {method: 'POST', headers, body: 'test-request-body'})
   assert.deepEqual(await login.json(), {origin: base, image: base + '/img/example'})
 
@@ -73,17 +77,19 @@ test('records responses and derives E1–E4 without storing request secrets', {t
   const posts = '/xrpc/app.bsky.feed.searchPostsV2'
   await (await fetch(`${base}${typeahead}?q=abc&limit=8`, {headers})).text()
   await (await fetch(`${base}${posts}?q=abc&sort=top`)).text()
+  await fetch(base + '/__record/tag?name=extras-prepare', {method: 'POST'})
+  await (await fetch(base + '/xrpc/com.atproto.server.createSession', {method: 'POST'})).text()
   await fetch(base + '/__record/tag?name=extras', {method: 'POST'})
   const result = await fetch(base + '/__record/extras', {method: 'POST'})
   assert.deepEqual(await result.json(), {sent: 5, failed: 0})
   assert.equal((await fetch(base + '/__record/stop', {method: 'POST'})).status, 204)
   assert.deepEqual(await closed, [0, null], errors)
 
-  assert.deepEqual(calls.slice(3).map(({path, auth}) => [path, auth]), [
-    [`${typeahead}?limit=8&q=a`, 'test-request-auth'],
-    [`${typeahead}?limit=8&q=ab`, 'test-request-auth'],
+  assert.deepEqual(calls.slice(4).map(({path, auth}) => [path, auth]), [
+    [`${typeahead}?limit=8&q=a`, 'Bearer test-fresh-auth'],
+    [`${typeahead}?limit=8&q=ab`, 'Bearer test-fresh-auth'],
     [`${posts}?q=abc&sort=recent`, undefined],
-    ['/xrpc/app.bsky.actor.searchActors?q=abc&limit=25', 'test-request-auth'],
+    ['/xrpc/app.bsky.actor.searchActors?q=abc&limit=25', 'Bearer test-fresh-auth'],
     ['/xrpc/_health', undefined],
   ])
   assert.equal(calls[0].body, 'test-request-body')
@@ -94,8 +100,14 @@ test('records responses and derives E1–E4 without storing request secrets', {t
   assert.equal(captures.length, calls.length)
   assert.equal(captures[0].key, 'POST /xrpc/login auth ')
   assert.equal(captures[0].tag, 'ios')
-  assert.equal(captures[3].tag, 'extras')
-  assert.equal(captures[7].status, 404)
+  assert.equal(captures[4].tag, 'extras')
+  assert.equal(captures[8].status, 404)
+  assert.match(captures[0].requestTokenId, /^[0-9a-f]{64}$/)
+  assert.equal(captures[3].issuedTokenIds.length, 2)
+  assert.equal(captures[4].requestTokenId, captures[3].issuedTokenIds[0])
+  assert.doesNotMatch(manifest, /test-(request|fresh)-/)
+  assert.throws(() => assertNoStaleTokens(captures.slice(0, 4), captures.slice(4)), /STALE SESSION.*capture 5/)
+  assert.doesNotThrow(() => assertNoStaleTokens(captures.slice(0, 3), captures.slice(4)))
   assert.ok(captures.every(capture => capture.latencyMs >= 0))
   assert.equal(JSON.parse(readFileSync(join(out, captures[0].raw))).origin, upstream)
   assert.equal(JSON.parse(readFileSync(join(out, captures[0].sent))).origin, base)

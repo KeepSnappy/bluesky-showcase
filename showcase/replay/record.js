@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {appendFileSync, mkdirSync, writeFileSync} from 'node:fs'
 import {createServer, request as httpRequest} from 'node:http'
 import {request as httpsRequest} from 'node:https'
@@ -11,6 +12,9 @@ export const LOCAL_ORIGIN = 'http://127.0.0.1:8787'
 const TYPEAHEAD = '/xrpc/app.bsky.actor.searchActorsTypeahead'
 const SEARCH_POSTS = '/xrpc/app.bsky.feed.searchPostsV2'
 const SEARCH_PEOPLE = '/xrpc/app.bsky.actor.searchActors'
+const SESSION_ISSUERS = new Set([
+  '/xrpc/com.atproto.server.createSession', '/xrpc/com.atproto.server.refreshSession',
+])
 const HEALTH = '/xrpc/_health'
 const HOP_HEADERS = new Set([
   'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'te', 'trailer',
@@ -83,6 +87,15 @@ function extraRequests(captures) {
   return [...extras.values()]
 }
 
+function tokenId(token) {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+function issuedSession(pathname, {status, bytes}) {
+  if (!SESSION_ISSUERS.has(pathname) || status < 200 || status >= 300) return {}
+  return JSON.parse(bytes)
+}
+
 function start(upstream, out, port) {
   mkdirSync(out, {mode: 0o700})
   mkdirSync(join(out, 'raw'), {mode: 0o700})
@@ -92,26 +105,26 @@ function start(upstream, out, port) {
 
   let tag = ''
   let seq = 0
-  let lastAuthorization
+  let extraAuthorization
   let runningExtras = false
   let local
   const captures = []
 
-  function record(captureTag, method, key, answer, sent, latencyMs) {
+  function record(captureTag, method, key, answer, sent, latencyMs, tokens) {
     const id = ++seq
     const headers = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !PRIVATE_CAPTURE_HEADERS.has(name)))
     const raw = `raw/${id}.bin`
     const sentPath = `sent/${id}.bin`
     writeFileSync(join(out, raw), answer.bytes, {mode: 0o600, flag: 'wx'})
     writeFileSync(join(out, sentPath), sent, {mode: 0o600, flag: 'wx'})
-    const capture = {seq: id, tag: captureTag, method, key, status: answer.status, headers, raw, sent: sentPath, latencyMs}
+    const capture = {seq: id, tag: captureTag, method, key, status: answer.status, headers, raw, sent: sentPath, latencyMs, ...tokens}
     appendFileSync(manifest, JSON.stringify(capture) + '\n')
     captures.push({method, key})
   }
 
   async function extras() {
     const requests = extraRequests(captures)
-    const authHeader = lastAuthorization
+    const authHeader = extraAuthorization
     let failed = 0
     let sent = 0
     for (const {target, auth} of requests) {
@@ -153,6 +166,7 @@ function start(upstream, out, port) {
     }
     if (pathname === '/__record/tag' && req.method === 'POST') {
       tag = url.searchParams.get('name') ?? ''
+      if (tag === 'extras-prepare') extraAuthorization = undefined
       return send(res, 204)
     }
     if (pathname === '/__record/extras' && req.method === 'POST') {
@@ -170,7 +184,6 @@ function start(upstream, out, port) {
       return server.close(() => process.exit(0))
     }
 
-    if (req.headers.authorization) lastAuthorization = req.headers.authorization
     const headers = endToEndHeaders(req.headers)
     headers.host = upstream.host
     headers['accept-encoding'] = 'identity'
@@ -180,7 +193,17 @@ function start(upstream, out, port) {
     const answer = await fetchUpstream(upstream, requestPath, req.method, headers, body.bytes)
     const latencyMs = performance.now() - startTime
     const sent = replaceOrigin(answer.bytes, answer.headers, upstream.origin, local)
-    record(captureTag, req.method, key, answer, sent, latencyMs)
+    const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1]
+    const {accessJwt, refreshJwt} = issuedSession(pathname, answer)
+    const issuedTokenIds = [accessJwt, refreshJwt]
+      .filter(value => typeof value === 'string' && value).map(tokenId)
+    if (captureTag === 'extras-prepare' && pathname === '/xrpc/com.atproto.server.createSession' && accessJwt) {
+      extraAuthorization = `Bearer ${accessJwt}`
+    }
+    record(captureTag, req.method, key, answer, sent, latencyMs, {
+      requestTokenId: token && tokenId(token),
+      issuedTokenIds: issuedTokenIds.length ? issuedTokenIds : undefined,
+    })
     const outgoing = endToEndHeaders(answer.headers)
     delete outgoing['content-length']
     if (req.method === 'HEAD') {
