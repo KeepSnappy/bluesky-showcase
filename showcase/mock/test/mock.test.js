@@ -500,6 +500,37 @@ for (const volume of [undefined, 400]) {
   })
 }
 
+test('a missing thread anchor returns the lexicon not-found item', async () => {
+  await runServer(createMockServer({latency: 0}), async base => {
+    const {profile} = buildSeed()
+    const anchor = `at://${profile.did}/app.bsky.feed.post/absent`
+    const {value} = await xrpc(base, 'app.bsky.unspecced.getPostThreadV2', 'GET', undefined, {
+      params: {anchor},
+    })
+    assert.deepEqual(value, {
+      thread: [{uri: anchor, depth: 0, value: {$type: 'app.bsky.unspecced.defs#threadItemNotFound'}}],
+      hasOtherReplies: false,
+    })
+  })
+})
+
+test('XRPC HEAD preserves GET status and headers without a body', async () => {
+  await runServer(createMockServer({latency: 0}), async base => {
+    const url = base + '/xrpc/app.bsky.feed.getTimeline?limit=1'
+    const response = await fetch(url)
+    assert.equal(response.status, 200)
+    const bytes = await response.arrayBuffer()
+    assert(bytes.byteLength > 0)
+
+    const head = await fetch(url, {method: 'HEAD'})
+    assert.equal(head.status, response.status)
+    assert.equal(head.headers.get('content-type'), response.headers.get('content-type'))
+    assert.equal(Number(head.headers.get('content-length')), bytes.byteLength)
+    assert.equal(head.headers.get('date'), null)
+    assert.equal(await head.text(), '')
+  })
+})
+
 test('the mock uses fixed default delays and can disable them', async () => {
   await runServer(createMockServer(), async base => {
     const {latencyMs} = await (await fetch(base + '/__replay/version')).json()
