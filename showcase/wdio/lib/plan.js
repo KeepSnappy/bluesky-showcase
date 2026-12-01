@@ -18,7 +18,8 @@ export const SCROLLS = {down: 3, up: 3}
 // Precise drags from the top of the feed to the root post, per platform.
 // android: S23 (SM-S911B) 12-01, back to back from the top: the root post at y 997 of band 354-2055
 // after 8 drags; after 7 it was still one row below the screen.
-export const ROOT_DRAGS = {ios: null, android: 8}
+// ios: the S23 count (each drag is the same band fraction and the feed rows match); the sim smoke checks it.
+export const ROOT_DRAGS = {ios: 8, android: 8}
 
 export const STEPS = [
   'feed.load',
