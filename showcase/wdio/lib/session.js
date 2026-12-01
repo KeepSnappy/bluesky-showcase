@@ -21,8 +21,19 @@ export async function applySettings() {
 }
 
 const app = () => (ios() ? {bundleId: BUNDLE} : {appId: BUNDLE})
-export const activate = () => browser.execute('mobile: activateApp', app())
-export const terminate = () => browser.execute('mobile: terminateApp', app())
+
+// `mobile: activateApp` / `terminateApp`; an older UiAutomator2 (BrowserStack's Pixel 9 Pro, 12-01)
+// answers "Unknown mobile command", and then the Appium protocol commands are used instead.
+async function appCommand(name) {
+  try {
+    return await browser.execute('mobile: ' + name, app())
+  } catch (error) {
+    if (!/Unknown mobile command/i.test(String(error?.message))) throw error
+    return browser[name](BUNDLE)
+  }
+}
+export const activate = () => appCommand('activateApp')
+export const terminate = () => appCommand('terminateApp')
 
 export async function deepLink(url) {
   if (ios()) {
