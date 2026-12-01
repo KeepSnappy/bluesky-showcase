@@ -1,0 +1,74 @@
+# Showcase mock server
+
+Run the Showcase journeys with the fixed field-notebook seed. The server
+provides the session, Following timeline, thread, profile, search, and images
+used by the app. It needs Node.js 22+ and has no runtime dependencies.
+
+## Run locally
+
+From the repository root:
+
+```sh
+node showcase/mock/server.js
+curl -fsS http://127.0.0.1:8787/__replay/version
+```
+
+Open a **replay-local** Showcase build. Both
+`EXPO_PUBLIC_SHOWCASE_PDS` and `EXPO_PUBLIC_SHOWCASE_APPVIEW` in that build
+point to `http://127.0.0.1:8787`. The chat and signed-in AppView requests
+arrive at the PDS origin with their proxy headers. Search V2 uses the
+public AppView origin directly.
+
+On the Samsung S23, connect it via USB with Android debugging enabled and
+forward the phone's loopback port to the development machine:
+
+```sh
+adb reverse tcp:8787 tcp:8787
+```
+
+Use `adb -s <serial> reverse tcp:8787 tcp:8787` if several Android devices
+are connected.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--volume N` | `0` | Adds `N` deterministic Following posts to the 600 seeded posts and replies. The default Following feed has 80 posts. |
+| `--latency MS` | 60 ms XRPC, 30 ms images | Uses the same fixed delay for XRPC and images. Pass `--latency 0` for immediate responses. |
+| `MOCK_HOST` | `127.0.0.1` | Sets the bind address. |
+| `PORT` | `8787` | Sets the HTTP port. The app's baked-in origin must use the same port. |
+| `MOCK_PUBLIC_ORIGIN` | Request host and scheme | Sets the origin for the session's DID document and image URLs if the proxy uses a different external origin. |
+
+```sh
+node showcase/mock/server.js --volume 400 --latency 0
+```
+
+The version endpoint reports the seed size, volume, delays, and miss count.
+Check `GET /__replay/misses` before and after a journey. An unknown route
+returns HTTP 404, increments the counter, and logs `MOCK MISS <method> <path>`.
+The endpoint includes the last 1,000 misses. `POST /reset` returns 204.
+Successful write stubs leave the seed and counters as they were.
+
+## Cloud Run for BrowserStack
+
+Deploy this directory as its own service. Use your Google Cloud project and
+region. The Dockerfile listens on the port Cloud Run supplies.
+
+```sh
+gcloud run deploy showcase-mock \
+  --source=showcase/mock --region=europe-west1 \
+  --no-invoker-iam-check --min-instances=0
+```
+
+Set both Showcase origins to the service URL in the **replay-cloud** app
+build and use `did:web:showcase-replay.invalid` for
+`EXPO_PUBLIC_BLUESKY_PROXY_DID`. The BrowserStack prepare hook can warm a
+scaled-to-zero service with `POST /reset` before the measured journey.
+
+## Verify
+
+```sh
+npm ci --prefix showcase/mock --ignore-scripts
+node --test --test-concurrency=1 showcase/mock/test/mock.test.js
+```
+
+The tests use the fork's lexicons and loopback HTTP. They exercise the
+mapped routes at both the original size and `--volume 400`.

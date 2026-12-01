@@ -1,0 +1,359 @@
+// pins: deterministic Showcase data, lexicon-valid HTTP responses, and visible misses
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {readFileSync, readdirSync} from 'node:fs'
+import {join} from 'node:path'
+import test from 'node:test'
+import {fileURLToPath} from 'node:url'
+
+import {jsonToLex, Lexicons} from '@atproto/lexicon'
+
+import {buildSeed} from '../seed.js'
+import {createMockServer} from '../server.js'
+
+const lexiconDir = fileURLToPath(new URL('../../../lexicons/', import.meta.url))
+const lexicons = new Lexicons(readdirSync(lexiconDir, {recursive: true})
+  .filter(path => path.endsWith('.json'))
+  .map(path => JSON.parse(readFileSync(join(lexiconDir, path), 'utf8'))))
+
+async function runServer(server, check) {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    await check(`http://127.0.0.1:${server.address().port}`)
+  } finally {
+    await new Promise(resolve => server.close(resolve))
+  }
+}
+
+async function xrpc(base, nsid, method = 'GET', body, options = {}) {
+  const {params, headers} = options
+  const path = params ? `${nsid}?${new URLSearchParams(params)}` : nsid
+  const response = await fetch(`${base}/xrpc/${path}`, {
+    method,
+    body: body && JSON.stringify(body),
+    headers: {
+      ...(body && {'content-type': 'application/json'}),
+      ...headers,
+    },
+  })
+  const raw = await response.text()
+  assert.equal(response.status, 200, `${nsid}: ${raw}`)
+  assert.equal(response.headers.get('date'), null)
+  if (!raw) {
+    assert.equal(lexicons.getDef(nsid).output, undefined, nsid)
+    return {raw}
+  }
+  const value = JSON.parse(raw)
+  if (nsid !== '_health') lexicons.assertValidXrpcOutput(nsid, jsonToLex(value))
+  return {raw, value}
+}
+
+test('seed reproduces journey records and adds deterministic filler at volume 400', () => {
+  const seed = buildSeed()
+  const larger = buildSeed(400)
+  assert.equal(seed.users.length, 30)
+  assert.equal(seed.follows.length, 4)
+  assert.equal(seed.posts.length, 600)
+  assert.equal(larger.posts.length, 1000)
+  assert.deepEqual(larger.posts.slice(0, 600), seed.posts)
+  assert.deepEqual(larger, buildSeed(400))
+  assert.equal(new Set(larger.posts.map(post => post.uri)).size, 1000)
+
+  const following = seed.posts.filter(post => seed.follows.some(follow => follow.subject === post.author.did))
+  assert.equal(following.length, 80)
+  assert.equal(following[0].rkey, '3lfiw3cp4c222')
+  assert.equal(following.at(-1).rkey, '3lfiw5nzyq222')
+  assert.equal(following.at(-28), seed.root)
+  assert.equal(seed.root.rkey, '3lfiw4ubzk222')
+  assert.equal(seed.replies.length, 20)
+  assert.equal(seed.replies.at(-1).author.handle, 'quiet-orchard.test')
+  assert.equal(seed.mediaPosts.length, 12)
+  assert.equal(seed.mediaPosts.at(-1).rkey, '3lfiw3n6si222')
+  assert.equal(seed.posts.filter(post => post.record.text.includes('lumenfern')).length, 20)
+  for (const {record} of larger.posts) lexicons.assertValidRecord('app.bsky.feed.post', jsonToLex(record))
+})
+
+for (const volume of [undefined, 400]) {
+  test(`session lexicons and byte stability at volume ${volume ?? 'default'}`, async () => {
+    const publicOrigin = 'http://showcase.test:8787'
+    const options = {volume, latency: 0, publicOrigin}
+    const runs = []
+    for (let run = 0; run < 2; run++) {
+      await runServer(createMockServer(options), async base => {
+        const session = await xrpc(base, 'com.atproto.server.createSession', 'POST', {
+          identifier: 'showcase-reader.test',
+          password: 'fixture-only',
+        })
+        const refresh = await xrpc(base, 'com.atproto.server.refreshSession', 'POST')
+        const info = await xrpc(base, 'com.atproto.server.getSession')
+        await xrpc(base, 'com.atproto.server.deleteSession', 'POST')
+        assert.equal(refresh.raw, session.raw)
+        assert.equal(info.value.accessJwt, undefined)
+        assert.equal(info.value.emailConfirmed, true)
+        assert.equal(info.value.handle, 'showcase-reader.test')
+        const pds = info.value.didDoc.service.find(service => service.id === '#atproto_pds')
+        assert.equal(pds.serviceEndpoint, publicOrigin)
+        for (const token of [session.value.accessJwt, session.value.refreshJwt]) {
+          const [, payload] = token.split('.')
+          const claims = JSON.parse(Buffer.from(payload, 'base64url'))
+          assert.equal(claims.sub, info.value.did)
+          assert.equal(claims.exp, 4102444800)
+        }
+        runs.push([session.raw, refresh.raw, info.raw])
+      })
+    }
+    assert.deepEqual(runs[0], runs[1])
+  })
+}
+
+test('static media, reset, version, and unknown methods are observable', async () => {
+  const logs = []
+  await runServer(createMockServer({latency: 0, log: line => logs.push(line)}), async base => {
+    const {mediaPosts} = buildSeed()
+    const {author, record} = mediaPosts[0]
+    const path = `/img/feed_thumbnail/plain/${author.did}/${record.embed.images[0].image.ref.$link}@jpeg`
+    const image = await fetch(base + path)
+    assert.equal(image.headers.get('content-type'), 'image/jpeg')
+    const bytes = Buffer.from(await image.arrayBuffer())
+    assert.equal(bytes.subarray(0, 2).toString('hex'), 'ffd8')
+    const head = await fetch(base + path, {method: 'HEAD'})
+    assert.equal(Number(head.headers.get('content-length')), bytes.length)
+    assert.equal(await head.text(), '')
+
+    const before = await (await fetch(base + '/__replay/version')).json()
+    assert.equal(before.misses, 0)
+    assert.equal((await fetch(base + '/reset', {method: 'POST'})).status, 204)
+    assert.equal((await fetch(base + '/unknown?ignored=1')).status, 404)
+    assert.equal((await fetch(base + '/xrpc/unknown', {method: 'POST'})).status, 404)
+    assert.deepEqual(logs, ['MOCK MISS GET /unknown', 'MOCK MISS POST /xrpc/unknown'])
+    assert.equal((await (await fetch(base + '/__replay/version')).json()).misses, 2)
+    assert.deepEqual(await (await fetch(base + '/__replay/misses')).json(), {
+      count: 2,
+      items: [
+        {seq: 1, method: 'GET', path: '/unknown'},
+        {seq: 2, method: 'POST', path: '/xrpc/unknown'},
+      ],
+    })
+    assert.equal((await fetch(base + '/reset', {method: 'POST'})).status, 204)
+    assert.equal((await (await fetch(base + '/__replay/version')).json()).misses, 2)
+  })
+})
+
+for (const volume of [undefined, 400]) {
+  test(`mapped routes validate and produce identical bytes at volume ${volume ?? 'default'}`, async () => {
+    const seed = buildSeed(volume)
+    const {profile, reader, root, replies} = seed
+    const options = {volume, latency: 0, publicOrigin: 'https://showcase.test'}
+    const runs = []
+    for (let run = 0; run < 2; run++) {
+      await runServer(createMockServer(options), async base => {
+        const responses = []
+        const login = await xrpc(base, 'com.atproto.server.createSession', 'POST', {
+          identifier: reader.handle,
+          password: 'showcase-local-fixture-2025',
+          allowTakendown: true,
+        })
+        const auth = {authorization: `Bearer ${login.value.accessJwt}`}
+        const appview = {...auth, 'atproto-proxy': 'did:web:showcase-replay.invalid#bsky_appview'}
+        const chat = {...auth, 'atproto-proxy': 'did:web:api.bsky.chat#bsky_chat'}
+        async function read(nsid, params, headers = appview) {
+          const {raw, value} = await xrpc(base, nsid, 'GET', undefined, {params, headers})
+          responses.push(raw)
+          return value
+        }
+
+        const preferences = await read('app.bsky.actor.getPreferences', null, auth)
+        assert.deepEqual(preferences.preferences, seed.preferences)
+        const labelerParams = new URLSearchParams({detailed: 'true'})
+        labelerParams.append('dids', 'did:plc:ar7c4by46qjdydhdevvrndac')
+        labelerParams.append('dids', profile.did)
+        assert.deepEqual(await read('app.bsky.labeler.getServices', labelerParams), {views: []})
+        const ownProfile = await read('app.bsky.actor.getProfile', {actor: reader.did})
+        assert.equal(ownProfile.followsCount, 4)
+        assert.equal(ownProfile.postsCount, 0)
+        const studio = await read('app.bsky.actor.getProfile', {actor: profile.did})
+        assert.equal(studio.postsCount, 20)
+        assert.equal(studio.followersCount, 1)
+        assert.equal(studio.viewer.following, seed.follows[0].uri)
+        assert.equal(studio.indexedAt, profile.createdAt)
+        assert.equal(new URL(studio.banner).origin, options.publicOrigin)
+        assert.deepEqual(await read('app.bsky.unspecced.getConfig'), {})
+        assert.deepEqual(await read('app.bsky.graph.getSuggestedFollowsByActor', {actor: profile.did}),
+          {suggestions: []})
+        assert.deepEqual(await read('chat.bsky.convo.getConvoAvailability', {members: profile.did}, chat),
+          {canChat: false})
+        assert.deepEqual(await read('com.atproto.identity.resolveHandle', {handle: profile.handle}), {did: profile.did})
+        assert.deepEqual(await read('_health', null, {}), {version: 'showcase-mock-v1'})
+
+        const log = await read('chat.bsky.convo.getLog', null, chat)
+        assert.deepEqual(log, {logs: [], cursor: '0'})
+        assert.deepEqual(await read('chat.bsky.convo.getLog', {cursor: log.cursor}, chat), log)
+        const notificationParams = {limit: 40}
+        for (let index = 0; index < 3; index++) {
+          assert.deepEqual(await read('app.bsky.notification.listNotifications', notificationParams),
+            {notifications: []})
+          assert.deepEqual(await read('chat.bsky.convo.getLog', {cursor: log.cursor}, chat), log)
+        }
+
+        const timeline = 'app.bsky.feed.getTimeline'
+        const sizes = []
+        const feed = []
+        let cursor
+        do {
+          const page = await read(timeline, cursor ? {limit: 30, cursor} : {limit: 30})
+          assert(!Object.hasOwn(page, 'startCursor'))
+          sizes.push(page.feed.length)
+          feed.push(...page.feed)
+          cursor = page.cursor
+          assert(sizes.length <= 16, 'Following must end')
+        } while (cursor)
+        assert.deepEqual(sizes, volume ? [...Array(16).fill(30)] : [30, 30, 20])
+        const byRkey = ({post}) => post.uri.split('/').at(-1)
+        assert.equal(new Set(feed.map(({post}) => post.uri)).size, 80 + (volume ?? 0))
+        assert.equal(byRkey(feed[0]), '3lfiw5nzyq222')
+        assert.equal(byRkey(feed.at(-1)), '3lfiw3cp4c222')
+        assert.equal(feed[27].post.uri, root.uri)
+        assert.equal(feed[27].post.replyCount, 20)
+        assert.equal(feed[27].post.likeCount, 0)
+        assert.equal(feed[27].post.record.$type, 'app.bsky.feed.post')
+        for (let index = 0; index < 3; index++) {
+          const peek = await read(timeline, {limit: 1})
+          assert.deepEqual(peek.feed, feed.slice(0, 1))
+        }
+
+        const threadNsid = 'app.bsky.unspecced.getPostThreadV2'
+        const anchor = root.uri.replace(profile.did, profile.handle)
+        const threadParams = {anchor, below: 10, branchingFactor: 1, sort: 'oldest'}
+        const thread = await read(threadNsid, threadParams)
+        assert.equal(thread.hasOtherReplies, false)
+        assert.deepEqual(thread.thread.map(item => item.uri), [root, ...replies].map(post => post.uri))
+        assert.deepEqual(thread.thread.map(item => item.depth), [0, ...Array(20).fill(1)])
+        assert(thread.thread.every(item => item.value.moreParents === false && item.value.moreReplies === 0))
+        assert.equal(thread.thread.at(-1).value.post.author.handle, 'quiet-orchard.test')
+        const newest = await read(threadNsid, {...threadParams, sort: 'newest', anchor: root.uri})
+        assert.equal(newest.thread[1].uri, replies.at(-1).uri)
+        const ancestor = await read(threadNsid, {anchor: replies[0].uri})
+        assert.deepEqual(ancestor.thread.map(item => [item.uri, item.depth]), [[root.uri, -1], [replies[0].uri, 0]])
+
+        const authorFeed = 'app.bsky.feed.getAuthorFeed'
+        const authorParams = {actor: profile.did, filter: 'posts_and_author_threads', includePins: true, limit: 30}
+        const posts = await read(authorFeed, authorParams)
+        assert.equal(posts.feed.length, 20)
+        assert.equal(posts.feed[0].post.uri, root.uri)
+        assert(!Object.hasOwn(posts, 'cursor'))
+        const media = await read(authorFeed, {...authorParams, filter: 'posts_with_media', includePins: false})
+        assert.equal(media.feed.length, 12)
+        assert(!Object.hasOwn(media, 'cursor'))
+        assert.equal(byRkey(media.feed[0]), '3lfiw3n6si222')
+        const {thumb, fullsize, alt, aspectRatio} = media.feed[0].post.embed.images[0]
+        assert.equal(new URL(thumb).origin, options.publicOrigin)
+        assert.equal(new URL(fullsize).origin, options.publicOrigin)
+        assert.equal(alt, 'An abstract landscape fixture')
+        assert.equal(aspectRatio, undefined)
+        const mediaParams = {...authorParams, filter: 'posts_with_media', limit: 6}
+        const firstMediaPage = await read(authorFeed, mediaParams)
+        const secondMediaPage = await read(authorFeed, {...mediaParams, cursor: firstMediaPage.cursor})
+        assert.deepEqual([...firstMediaPage.feed, ...secondMediaPage.feed], media.feed)
+        assert(!Object.hasOwn(secondMediaPage, 'cursor'))
+
+        for (let length = 1; length <= 'lumenfern'.length; length++) {
+          const q = 'lumenfern'.slice(0, length)
+          const {actors} = await read('app.bsky.actor.searchActorsTypeahead', {q, limit: 8})
+          assert.deepEqual(actors.map(actor => actor.handle), [profile.handle])
+        }
+        const actors = await read('app.bsky.actor.searchActors', {q: 'lumenfern', limit: 25})
+        assert.deepEqual(actors.actors.map(actor => actor.did), [profile.did])
+        assert(!Object.hasOwn(actors, 'cursor'))
+        for (const sort of ['top', 'recent']) {
+          const search = await read('app.bsky.feed.searchPostsV2', {
+            query: 'lumenfern', sort, allTime: true, limit: 25,
+          }, {'x-bsky-search-v2-override': 'showcase-local-search'})
+          assert.equal(search.posts.length, 20)
+          assert(!Object.hasOwn(search, 'cursor'))
+          assert(search.posts.every(post => post.author.did === profile.did && !Object.hasOwn(post.author, 'viewer')))
+          assert.equal(search.posts.filter(post => post.embed).length, 12)
+          const single = search.posts.find(post => post.uri !== root.uri)
+          const singleThread = await read(threadNsid, {...threadParams, anchor: single.uri})
+          assert.deepEqual(singleThread.thread.map(item => [item.uri, item.depth]), [[single.uri, 0]])
+        }
+
+        const paths = [
+          studio.avatar,
+          studio.avatar.replace('/img/avatar/', '/img/avatar_thumbnail/'),
+          studio.banner,
+          thumb,
+          fullsize,
+        ]
+        for (const url of paths) {
+          const image = await fetch(base + new URL(url).pathname)
+          assert.equal(image.status, 200)
+          assert.match(image.headers.get('content-type'), /^image\/(png|jpeg)$/)
+          assert.equal(image.headers.get('date'), null)
+          responses.push(Buffer.from(await image.arrayBuffer()))
+        }
+        assert.equal((await (await fetch(base + '/__replay/misses')).json()).count, 0)
+        runs.push(responses)
+      })
+    }
+    assert.deepEqual(runs[0], runs[1])
+  })
+
+  test(`write stubs validate and leave the seed unchanged at volume ${volume ?? 'default'}`, async () => {
+    const {reader, profile, root} = buildSeed(volume)
+    await runServer(createMockServer({volume, latency: 0}), async base => {
+      const timeline = 'app.bsky.feed.getTimeline'
+      const before = await xrpc(base, timeline)
+      const like = {
+        repo: reader.did,
+        collection: 'app.bsky.feed.like',
+        record: {subject: {uri: root.uri, cid: root.cid}, createdAt: root.record.createdAt},
+      }
+      const create = 'com.atproto.repo.createRecord'
+      const created = await xrpc(base, create, 'POST', like)
+      assert(created.value.uri.startsWith(`at://${reader.did}/app.bsky.feed.like/`))
+      assert.equal((await xrpc(base, create, 'POST', like)).raw, created.raw)
+      for (const collection of ['app.bsky.feed.repost', 'app.bsky.graph.follow']) {
+        await xrpc(base, create, 'POST', {...like, collection})
+      }
+      const rkey = created.value.uri.split('/').at(-1)
+      const updated = await xrpc(base, 'com.atproto.repo.putRecord', 'POST', {...like, rkey})
+      assert.equal(updated.value.uri, created.value.uri)
+      await xrpc(base, 'com.atproto.repo.deleteRecord', 'POST', {repo: like.repo, collection: like.collection, rkey})
+      await xrpc(base, 'com.atproto.repo.applyWrites', 'POST', {repo: reader.did, writes: []})
+      const procedures = [
+        ['app.bsky.actor.putPreferences', {preferences: []}],
+        ['app.bsky.notification.updateSeen', {seenAt: root.record.createdAt}],
+        ['app.bsky.bookmark.createBookmark', {uri: root.uri, cid: root.cid}],
+        ['app.bsky.bookmark.deleteBookmark', {uri: root.uri}],
+        ['app.bsky.graph.muteActor', {actor: profile.did}],
+        ['app.bsky.graph.unmuteActor', {actor: profile.did}],
+        ['app.bsky.graph.muteThread', {root: root.uri}],
+        ['app.bsky.graph.unmuteThread', {root: root.uri}],
+      ]
+      for (const [nsid, body] of procedures) {
+        await xrpc(base, nsid, 'POST', body)
+      }
+      assert.equal((await xrpc(base, timeline)).raw, before.raw)
+    })
+  })
+}
+
+test('the mock uses fixed default delays and can disable them', async () => {
+  await runServer(createMockServer(), async base => {
+    const {latencyMs} = await (await fetch(base + '/__replay/version')).json()
+    assert.deepEqual(latencyMs, {xrpc: 60, image: 30})
+    const start = performance.now()
+    const {value: profile} = await xrpc(base, 'app.bsky.actor.getProfile', 'GET', undefined, {
+      params: {actor: 'lumenfern-studio.test'},
+    })
+    assert(performance.now() - start >= 55)
+    const imageStart = performance.now()
+    assert.equal((await fetch(profile.avatar)).status, 200)
+    assert(performance.now() - imageStart >= 25)
+  })
+  await runServer(createMockServer({latency: 0}), async base => {
+    const {latencyMs} = await (await fetch(base + '/__replay/version')).json()
+    assert.deepEqual(latencyMs, {xrpc: 0, image: 0})
+  })
+})
