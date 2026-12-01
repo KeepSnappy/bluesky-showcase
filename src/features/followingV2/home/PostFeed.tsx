@@ -141,6 +141,7 @@ type FeedRow =
   | {
       type: 'sliceItem'
       key: string
+      pageFetchedAt: number
       slice: FeedPostSlice
       indexInSlice: number
       showReplyTo: boolean
@@ -182,6 +183,7 @@ type FeedRow =
   | {
       type: 'showLessFollowup'
       key: string
+      pageFetchedAt: number
     }
   | {
       type: 'ageAssuranceBanner'
@@ -626,6 +628,7 @@ let PostFeed = ({
         return {
           type: 'showLessFollowup',
           key: row.key,
+          pageFetchedAt: row.pageFetchedAt,
         } as const
       } else {
         return row
@@ -843,6 +846,7 @@ let PostFeed = ({
                   sliceItem({
                     type: 'sliceItem',
                     key: slice.items[0]._reactKey,
+                    pageFetchedAt: page.fetchedAt,
                     slice: slice,
                     indexInSlice: 0,
                     showReplyTo: false,
@@ -857,6 +861,7 @@ let PostFeed = ({
                   sliceItem({
                     type: 'sliceItem',
                     key: slice.items[beforeLast]._reactKey,
+                    pageFetchedAt: page.fetchedAt,
                     slice: slice,
                     indexInSlice: beforeLast,
                     showReplyTo:
@@ -868,6 +873,7 @@ let PostFeed = ({
                   sliceItem({
                     type: 'sliceItem',
                     key: slice.items[last]._reactKey,
+                    pageFetchedAt: page.fetchedAt,
                     slice: slice,
                     indexInSlice: last,
                     showReplyTo: false,
@@ -879,6 +885,7 @@ let PostFeed = ({
                     sliceItem({
                       type: 'sliceItem',
                       key: slice.items[i]._reactKey,
+                      pageFetchedAt: page.fetchedAt,
                       slice: slice,
                       indexInSlice: i,
                       showReplyTo: i === 0,
@@ -1445,7 +1452,11 @@ let PostFeed = ({
           testID={testID ? `${testID}-flatlist` : undefined}
           ref={scrollElRef}
           data={feedItems}
-          keyExtractor={(item: FeedRow) => item.key}
+          keyExtractor={(item: FeedRow) =>
+            'pageFetchedAt' in item
+              ? `${item.pageFetchedAt}-${item.key}`
+              : item.key
+          }
           renderItem={renderItem}
           ListFooterComponent={FeedFooter}
           ListHeaderComponent={ListHeaderComponent}
