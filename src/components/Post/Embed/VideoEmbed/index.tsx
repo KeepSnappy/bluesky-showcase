@@ -26,9 +26,10 @@ import * as VideoFallback from './VideoEmbedInner/VideoFallback'
 interface Props {
   embed: app.bsky.embed.video.View
   post?: app.bsky.feed.defs.PostView
+  paused?: boolean
 }
 
-export function VideoEmbed({embed, post}: Props) {
+export function VideoEmbed({embed, post, paused}: Props) {
   const [key, setKey] = useState(0)
 
   const renderError = useCallback(
@@ -55,7 +56,7 @@ export function VideoEmbed({embed, post}: Props) {
 
   const contents = (
     <ErrorBoundary renderError={renderError} key={key}>
-      <InnerWrapper embed={embed} post={post} />
+      <InnerWrapper embed={embed} post={post} paused={paused} />
     </ErrorBoundary>
   )
 
@@ -72,7 +73,7 @@ export function VideoEmbed({embed, post}: Props) {
   )
 }
 
-function InnerWrapper({embed, post}: Props) {
+function InnerWrapper({embed, post, paused}: Props) {
   const {_} = useLingui()
   const ax = useAnalytics()
   const ref = useRef<{togglePlayback: () => void}>(null)
@@ -131,6 +132,7 @@ function InnerWrapper({embed, post}: Props) {
     <>
       <VideoEmbedInnerNative
         embed={embed}
+        paused={paused}
         setStatus={s => {
           setStatus(s)
           durationTracker.setPlaying(s === 'playing')

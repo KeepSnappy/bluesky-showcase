@@ -42,9 +42,11 @@ const MIN_CARD_WIDTH = 280
 export function VideoEmbed({
   embed,
   post,
+  paused = false,
 }: {
   embed: app.bsky.embed.video.View
   post?: app.bsky.feed.defs.PostView
+  paused?: boolean
 }) {
   const t = useTheme()
   const ref = useRef<HTMLDivElement>(null)
@@ -64,7 +66,7 @@ export function VideoEmbed({
 
   const isGif = embed.presentation === 'gif'
   // GIFs don't participate in the "one video at a time" system
-  const active = isGif || activeFromContext
+  const active = !paused && (isGif || activeFromContext)
   const [durationTracker] = useState(() => {
     const tracker = createPlaybackDurationTracker({
       enabled: !isGif,

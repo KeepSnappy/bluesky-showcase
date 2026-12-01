@@ -1,4 +1,4 @@
-import {useImperativeHandle, useRef, useState} from 'react'
+import {useEffect, useImperativeHandle, useRef, useState} from 'react'
 import {Pressable, type StyleProp, View, type ViewStyle} from 'react-native'
 import {BlueskyVideoView} from '@bsky.app/video'
 import {useLingui} from '@lingui/react/macro'
@@ -24,6 +24,7 @@ import {TimeIndicator} from './TimeIndicator'
 export function VideoEmbedInnerNative({
   ref,
   embed,
+  paused = false,
   setStatus,
   setIsLoading,
   setIsActive,
@@ -33,6 +34,7 @@ export function VideoEmbedInnerNative({
 }: {
   ref: React.Ref<{togglePlayback: () => void}>
   embed: app.bsky.embed.video.View
+  paused?: boolean
   setStatus: (status: 'playing' | 'paused') => void
   setIsLoading: (isLoading: boolean) => void
   setIsActive: (isActive: boolean) => void
@@ -63,12 +65,18 @@ export function VideoEmbedInnerNative({
     },
   }))
 
+  useEffect(() => {
+    if (paused && isPlaying) {
+      videoRef.current?.togglePlayback()
+    }
+  }, [paused, isPlaying])
+
   if (error) {
     throw new Error(error)
   }
 
   const isGif = embed.presentation === 'gif'
-  const autoplay = !autoplayDisabled && !isWithinMessage
+  const autoplay = !paused && !autoplayDisabled && !isWithinMessage
 
   return (
     <View style={[a.flex_1, a.relative]}>

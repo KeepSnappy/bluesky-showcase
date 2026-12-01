@@ -142,6 +142,7 @@ function MediaEmbed({
           activeStyle={[a.mt_sm]}>
           <ExternalEmbed
             link={embed.view.external}
+            paused={rest.paused}
             onOpen={rest.onOpen}
             post={rest.post}
             style={[a.mt_sm, rest.style]}
@@ -154,7 +155,11 @@ function MediaEmbed({
         <ContentHider
           modui={rest.moderation?.ui('contentMedia')}
           activeStyle={[a.mt_sm]}>
-          <VideoEmbed embed={embed.view} post={rest.post} />
+          <VideoEmbed
+            embed={embed.view}
+            post={rest.post}
+            paused={rest.paused}
+          />
         </ContentHider>
       )
     }

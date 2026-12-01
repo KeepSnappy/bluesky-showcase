@@ -19,6 +19,7 @@ export function GifEmbed({
   altText,
   isPreferredAltText,
   hideAlt,
+  paused = false,
   minMobileAspectRatio = 14 / 9,
 }: {
   params: EmbedPlayerParams
@@ -26,19 +27,21 @@ export function GifEmbed({
   altText: string
   isPreferredAltText: boolean
   hideAlt?: boolean
+  paused?: boolean
   minMobileAspectRatio?: number
 }) {
   const t = useTheme()
   const {_} = useLingui()
   const autoplayDisabled = useAutoplayDisabled()
 
+  const autoplay = !paused && !autoplayDisabled
   const playerRef = useRef<GifView>(null)
 
   const [playerState, setPlayerState] = useState<{
     isPlaying: boolean
     isLoaded: boolean
   }>({
-    isPlaying: !autoplayDisabled,
+    isPlaying: autoplay,
     isLoaded: false,
   })
 
@@ -83,7 +86,7 @@ export function GifEmbed({
             sources={params.playerSources}
             placeholderSource={thumb}
             style={[a.flex_1]}
-            autoplay={!autoplayDisabled}
+            autoplay={autoplay}
             onPlayerStateChange={onPlayerStateChange}
             ref={playerRef}
             accessibilityHint={_(msg`Animated GIF`)}

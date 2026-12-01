@@ -3,6 +3,7 @@ import {StyleSheet, View} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {type ModerationDecision} from '@bsky/sdk/moderation'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
+import {useIsFocused} from '@react-navigation/native'
 import {useQueryClient} from '@tanstack/react-query'
 
 import {type ReasonFeedSource} from '#/lib/api/feed/types'
@@ -105,6 +106,7 @@ export function PostFeedItem({
   onShowLess?: (interaction: app.bsky.feed.defs.Interaction) => void
 }): React.ReactNode {
   const postShadowed = usePostShadow(post)
+  const isFocused = useIsFocused()
   const richText = useMemo(
     () =>
       new RichTextAPI({
@@ -120,6 +122,7 @@ export function PostFeedItem({
     return (
       <ReportDialogMetadataContext.Provider key={postShadowed.uri}>
         <FeedItemInner
+          isFocused={isFocused}
           post={postShadowed}
           record={record}
           postNumbering={postNumbering}
@@ -147,6 +150,7 @@ export function PostFeedItem({
 
 let FeedItemInner = ({
   post,
+  isFocused,
   record,
   postNumbering,
   reason,
@@ -165,6 +169,7 @@ let FeedItemInner = ({
   rootPost,
   onShowLess,
 }: FeedItemProps & {
+  isFocused: boolean
   richText: RichTextAPI
   post: Shadow<app.bsky.feed.defs.PostView>
   rootPost: app.bsky.feed.defs.PostView
@@ -436,6 +441,7 @@ let FeedItemInner = ({
                 />
               )}
             <PostContent
+              paused={!isFocused}
               moderation={moderation}
               richText={richText}
               postNumbering={postNumbering}
@@ -474,6 +480,7 @@ let FeedItemInner = ({
 FeedItemInner = memo(FeedItemInner)
 
 let PostContent = ({
+  paused,
   post,
   postNumbering,
   moderation,
@@ -484,6 +491,7 @@ let PostContent = ({
   additionalPostAlerts,
   feedDescriptor,
 }: {
+  paused: boolean
   moderation: ModerationDecision
   richText: RichTextAPI
   postEmbed: app.bsky.feed.defs.PostView['embed']
@@ -567,6 +575,7 @@ let PostContent = ({
             }),
           ]}>
           <Embed
+            paused={paused}
             embed={postEmbed}
             moderation={moderation}
             onOpen={onOpenEmbed}

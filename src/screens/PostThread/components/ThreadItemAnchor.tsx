@@ -3,6 +3,7 @@ import {Text as RNText, View} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
 import {Plural, Trans, useLingui} from '@lingui/react/macro'
+import {useIsFocused} from '@react-navigation/native'
 
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
@@ -75,6 +76,7 @@ export function ThreadItemAnchor({
   postSource?: PostSource
 }) {
   const postShadow = usePostShadow(item.value.post)
+  const isFocused = useIsFocused()
   const threadRootUri = item.value.post.record.reply?.root?.uri || item.uri
   const isRoot = threadRootUri === item.uri
 
@@ -85,6 +87,7 @@ export function ThreadItemAnchor({
   return (
     <ReportDialogMetadataContext.Provider key={postShadow.uri}>
       <ThreadItemAnchorInner
+        isFocused={isFocused}
         item={item}
         isRoot={isRoot}
         postShadow={postShadow}
@@ -164,12 +167,14 @@ function ThreadItemAnchorParentReplyLine({isRoot}: {isRoot: boolean}) {
 
 const ThreadItemAnchorInner = memo(function ThreadItemAnchorInner({
   item,
+  isFocused,
   isRoot,
   postShadow,
   onPostSuccess,
   threadgateRecord,
   postSource,
 }: {
+  isFocused: boolean
   item: Extract<ThreadItem, {type: 'threadPost'}>
   isRoot: boolean
   postShadow: Shadow<app.bsky.feed.defs.PostView>
@@ -424,6 +429,7 @@ const ThreadItemAnchorInner = memo(function ThreadItemAnchorInner({
               {post.embed && (
                 <View style={[richText?.text ? a.py_xs : []]}>
                   <Embed
+                    paused={!isFocused}
                     embed={post.embed}
                     moderation={moderation}
                     viewContext={PostEmbedViewContext.ThreadHighlighted}

@@ -3,6 +3,7 @@ import {type StyleProp, StyleSheet, View, type ViewStyle} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {moderatePost, type ModerationDecision} from '@bsky/sdk/moderation'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
+import {useIsFocused} from '@react-navigation/native'
 import {useQueryClient} from '@tanstack/react-query'
 
 import {MAX_POST_LINES} from '#/lib/constants'
@@ -57,6 +58,7 @@ export function Post({
     [post],
   )
   const postShadowed = usePostShadow(post)
+  const isFocused = useIsFocused()
   const richText = useMemo(
     () =>
       record
@@ -78,6 +80,7 @@ export function Post({
     return (
       <ReportDialogMetadataContext.Provider key={postShadowed.uri}>
         <PostInner
+          isFocused={isFocused}
           post={postShadowed}
           record={record}
           richText={richText}
@@ -95,6 +98,7 @@ export function Post({
 
 function PostInner({
   post,
+  isFocused,
   record,
   richText,
   moderation,
@@ -103,6 +107,7 @@ function PostInner({
   style,
   onBeforePress: outerOnBeforePress,
 }: {
+  isFocused: boolean
   post: Shadow<app.bsky.feed.defs.PostView>
   record: app.bsky.feed.post.Main
   richText: RichTextAPI
@@ -248,6 +253,7 @@ function PostInner({
                     additionalCauses: [],
                   })}>
                   <Embed
+                    paused={!isFocused}
                     embed={post.embed}
                     moderation={moderation}
                     viewContext={PostEmbedViewContext.Feed}

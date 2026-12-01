@@ -3,6 +3,7 @@ import {View} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
 import {Trans} from '@lingui/react/macro'
+import {useIsFocused} from '@react-navigation/native'
 
 import {MAX_POST_LINES} from '#/lib/constants'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
@@ -69,6 +70,7 @@ export function ThreadItemPost({
   threadgateRecord,
 }: ThreadItemPostProps) {
   const postShadow = usePostShadow(item.value.post)
+  const isFocused = useIsFocused()
 
   if (postShadow === POST_TOMBSTONE) {
     return <ThreadItemPostDeleted item={item} overrides={overrides} />
@@ -77,6 +79,7 @@ export function ThreadItemPost({
   return (
     <ReportDialogMetadataContext.Provider key={postShadow.uri}>
       <ThreadItemPostInner
+        isFocused={isFocused}
         item={item}
         postShadow={postShadow}
         threadgateRecord={threadgateRecord}
@@ -188,11 +191,13 @@ const ThreadItemPostParentReplyLine = memo(
 
 const ThreadItemPostInner = memo(function ThreadItemPostInner({
   item,
+  isFocused,
   postShadow,
   overrides,
   onPostSuccess,
   threadgateRecord,
 }: ThreadItemPostProps & {
+  isFocused: boolean
   postShadow: Shadow<app.bsky.feed.defs.PostView>
 }) {
   const t = useTheme()
@@ -366,6 +371,7 @@ const ThreadItemPostInner = memo(function ThreadItemPostInner({
                     a.pb_xs,
                   ]}>
                   <Embed
+                    paused={!isFocused}
                     embed={post.embed}
                     moderation={moderation}
                     viewContext={PostEmbedViewContext.Feed}

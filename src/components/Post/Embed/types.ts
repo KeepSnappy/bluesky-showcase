@@ -12,6 +12,7 @@ export enum PostEmbedViewContext {
 export type CommonProps = {
   moderation?: ModerationDecision
   onOpen?: () => void
+  paused?: boolean
   style?: StyleProp<ViewStyle>
   viewContext?: PostEmbedViewContext
   isWithinQuote?: boolean
