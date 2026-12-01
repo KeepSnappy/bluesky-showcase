@@ -88,6 +88,9 @@ export function loadFixtures(dir) {
   const bodies = new Map()
   const index = new Map()
   for (const entry of entries) {
+    if (!Number.isFinite(entry.latencyMs) || entry.latencyMs < 0 || entry.latencyMs > 2_147_483_647) {
+      throw new Error(`Invalid fixture latencyMs for ${entry.key}`)
+    }
     if (index.has(entry.key)) throw new Error(`Duplicate fixture key: ${entry.key}`)
     let bytes = Buffer.alloc(0)
     if (entry.body !== null) {

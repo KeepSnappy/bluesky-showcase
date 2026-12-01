@@ -20,32 +20,7 @@ test('rejects any upstream other than the Showcase VM or explicit loopback test 
   }
 })
 
-test('records responses and derives E1–E4 without storing request secrets', {timeout: 10000}, async t => {
-  const calls = []
-  let upstream
-  const vm = createServer(async (req, res) => {
-    const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
-    calls.push({path: req.url, auth: req.headers.authorization, body: Buffer.concat(chunks).toString()})
-    if (req.url === '/xrpc/_health') {
-      res.writeHead(404)
-      res.end()
-      return
-    }
-    res.writeHead(200, {
-      'content-type': 'application/json', 'set-cookie': 'upstream-cookie=secret',
-      etag: '"dynamic"', 'atproto-repo-rev': 'dynamic',
-    })
-    const session = req.url === '/xrpc/com.atproto.server.createSession'
-      ? {accessJwt: 'test-fresh-auth', refreshJwt: 'test-fresh-refresh'}
-      : {}
-    res.end(JSON.stringify({origin: upstream, image: upstream + '/img/example', ...session}))
-  })
-  vm.listen(0, '127.0.0.1')
-  await once(vm, 'listening')
-  upstream = `http://127.0.0.1:${vm.address().port}`
-  t.after(() => new Promise(resolve => vm.close(resolve)))
-
+async function startRecorder(t, upstream) {
   const root = mkdtempSync(join(tmpdir(), 'replay-record-'))
   const out = join(root, 'pass')
   t.after(() => rmSync(root, {recursive: true, force: true}))
@@ -67,6 +42,36 @@ test('records responses and derives E1–E4 without storing request secrets', {t
     })
     closed.then(([code]) => reject(new Error(`Recorder exited ${code}: ${errors}`)))
   })
+  return {base, out, closed, stderr: () => errors}
+}
+
+test('records responses and derives E1–E4 without storing request secrets', {timeout: 10000}, async t => {
+  const calls = []
+  let upstream
+  const vm = createServer(async (req, res) => {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    calls.push({path: req.url, auth: req.headers.authorization, encoding: req.headers['accept-encoding'], body: Buffer.concat(chunks).toString()})
+    if (req.url === '/xrpc/_health') {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'application/json', 'set-cookie': 'upstream-cookie=secret',
+      etag: '"dynamic"', 'atproto-repo-rev': 'dynamic',
+    })
+    const session = req.url === '/xrpc/com.atproto.server.createSession'
+      ? {accessJwt: 'test-fresh-auth', refreshJwt: 'test-fresh-refresh'}
+      : {}
+    res.end(JSON.stringify({origin: upstream, image: upstream + '/img/example', ...session}))
+  })
+  vm.listen(0, '127.0.0.1')
+  await once(vm, 'listening')
+  upstream = `http://127.0.0.1:${vm.address().port}`
+  t.after(() => new Promise(resolve => vm.close(resolve)))
+
+  const {base, out, closed, stderr} = await startRecorder(t, upstream)
   assert.equal(await (await fetch(base + '/__record/ready')).text(), 'ok')
   assert.equal((await fetch(base + '/__record/tag?name=ios', {method: 'POST'})).status, 204)
   const headers = {authorization: 'Bearer test-request-auth'}
@@ -83,7 +88,7 @@ test('records responses and derives E1–E4 without storing request secrets', {t
   const result = await fetch(base + '/__record/extras', {method: 'POST'})
   assert.deepEqual(await result.json(), {sent: 5, failed: 0})
   assert.equal((await fetch(base + '/__record/stop', {method: 'POST'})).status, 204)
-  assert.deepEqual(await closed, [0, null], errors)
+  assert.deepEqual(await closed, [0, null], stderr())
 
   assert.deepEqual(calls.slice(4).map(({path, auth}) => [path, auth]), [
     [`${typeahead}?limit=8&q=a`, 'Bearer test-fresh-auth'],
@@ -93,6 +98,7 @@ test('records responses and derives E1–E4 without storing request secrets', {t
     ['/xrpc/_health', undefined],
   ])
   assert.equal(calls[0].body, 'test-request-body')
+  assert.ok(calls.every(call => call.encoding === 'identity'))
   assert.equal(statSync(out).mode & 0o777, 0o700)
   assert.deepEqual(readdirSync(out).sort(), ['capture.jsonl', 'raw', 'sent'])
   const manifest = readFileSync(join(out, 'capture.jsonl'), 'utf8')
@@ -114,4 +120,40 @@ test('records responses and derives E1–E4 without storing request secrets', {t
   const saved = [manifest, ...captures.flatMap(capture =>
     [capture.raw, capture.sent].map(file => readFileSync(join(out, file), 'utf8')))].join('')
   assert.doesNotMatch(saved, /test-request-(body|auth)|upstream-cookie|atproto-repo-rev|"etag"|"date"/)
+})
+
+test('answers 502 and logs RECORD ERROR when the upstream socket fails', {timeout: 10000}, async t => {
+  const upstream = createServer(req => req.socket.destroy())
+  upstream.listen(0, '127.0.0.1')
+  await once(upstream, 'listening')
+  t.after(() => new Promise(resolve => upstream.close(resolve)))
+
+  const {base, out, closed, stderr} = await startRecorder(t, `http://127.0.0.1:${upstream.address().port}`)
+  assert.equal((await fetch(base + '/broken?private=hidden')).status, 502)
+  assert.equal((await fetch(base + '/__record/stop', {method: 'POST'})).status, 204)
+  assert.deepEqual(await closed, [0, null])
+  assert.match(stderr(), /RECORD ERROR GET "\/broken" ECONNRESET/)
+  assert.doesNotMatch(stderr(), /private|hidden/)
+  assert.equal(readFileSync(join(out, 'capture.jsonl'), 'utf8'), '')
+})
+
+test('fails signed-in extras without a fresh session', {timeout: 10000}, async t => {
+  const calls = []
+  const upstream = createServer((req, res) => {
+    calls.push(req.url)
+    res.end('{}')
+  })
+  upstream.listen(0, '127.0.0.1')
+  await once(upstream, 'listening')
+  t.after(() => new Promise(resolve => upstream.close(resolve)))
+
+  const {base, closed, stderr} = await startRecorder(t, `http://127.0.0.1:${upstream.address().port}`)
+  const typeahead = '/xrpc/app.bsky.actor.searchActorsTypeahead?q=abc&limit=8'
+  await (await fetch(base + typeahead, {headers: {authorization: 'Bearer old'}})).text()
+  const extras = await fetch(base + '/__record/extras', {method: 'POST'})
+  assert.deepEqual(await extras.json(), {sent: 1, failed: 3})
+  assert.deepEqual(calls, [typeahead, '/xrpc/_health'])
+  await fetch(base + '/__record/stop', {method: 'POST'})
+  await closed
+  assert.match(stderr(), /RECORD ERROR.*missing Authorization/)
 })

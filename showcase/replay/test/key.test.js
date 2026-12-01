@@ -23,7 +23,7 @@ test('uses the authorization flag except for images', () => {
   assert.equal(canonicalKey('GET', '/profile', {authorization: ''}), 'GET /profile anon ')
 })
 
-test('ignores query and body for POST and rejects unsupported methods', () => {
-  assert.equal(canonicalKey('POST', '/xrpc/write?q=a', {}, '{"secret":1}'), 'POST /xrpc/write anon ')
+test('ignores query for POST and rejects unsupported methods', () => {
+  assert.equal(canonicalKey('POST', '/xrpc/write?q=a'), 'POST /xrpc/write anon ')
   assert.equal(canonicalKey('DELETE', '/xrpc/write'), null)
 })

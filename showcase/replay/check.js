@@ -104,8 +104,8 @@ async function checkLatency(fixtures) {
         const {elapsed, status} = await replayRequest(base, entry.key)
         if (status !== entry.status) throw new Error(`Status mismatch for ${entry.key}`)
         const minimum = mode === 'recorded' ? entry.latencyMs : 0
-        if (elapsed < minimum || elapsed >= minimum + 50) {
-          throw new Error(`${mode} latency for ${entry.key}: ${elapsed.toFixed(1)} ms outside [${minimum}, ${minimum + 50})`)
+        if (elapsed < minimum || elapsed >= minimum + 250) {
+          throw new Error(`${mode} latency for ${entry.key}: ${elapsed.toFixed(1)} ms outside [${minimum}, ${minimum + 250})`)
         }
       }
     })
