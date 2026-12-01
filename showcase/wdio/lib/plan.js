@@ -17,7 +17,11 @@ export const IDLE = {gapMs: 200, maxMs: 5000}
 // pull-to-refresh. ROOT_DRAGS: precise drags from the settled top of the feed to the root post.
 // Calibrated per platform, unmeasured (W095). Never edited by hand.
 export const FLINGS = {end: 3, top: 3}
-export const TOP_FLINGS = {ios: {}, android: {}}
+// Copied from e2e PR #8 head 34ee1965ac4d6b83145daedab2a9a673a1d2b6f6 (IOS_TOP_FLINGS, ANDROID_TOP_FLINGS).
+export const TOP_FLINGS = {
+  ios: {feed: 3, thread: 3, profile: 3, media: 3},
+  android: {feed: 2, thread: 1, profile: 2, media: 2},
+}
 export const ROOT_DRAGS = {ios: null, android: null}
 
 export const STEPS = [
