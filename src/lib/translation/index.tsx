@@ -1,4 +1,4 @@
-import {useCallback, useContext, useMemo, useRef, useState} from 'react'
+import {useCallback, useContext, useEffect, useMemo, useState} from 'react'
 import {LayoutAnimation, Platform} from 'react-native'
 import {getLocales} from 'expo-localization'
 import {onTranslateTask} from '@bsky.app/expo-translate-text'
@@ -9,6 +9,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useGoogleTranslate} from '#/lib/hooks/useGoogleTranslate'
 import {codeToLanguageName} from '#/locale/helpers'
 import {logger} from '#/logger'
+import {useFeedItems} from '#/state/feed-items'
 import {useLanguagePrefs} from '#/state/preferences'
 import {useAnalytics} from '#/analytics'
 import {IS_ANDROID, IS_IOS, IS_TRANSLATION_SUPPORTED} from '#/env'
@@ -161,60 +162,40 @@ export function Provider({children}: React.PropsWithChildren<unknown>) {
   const [translationState, setTranslationState] = useState<
     Record<string, TranslationState>
   >({})
-  /*
-   * Kept in a ref rather than state: every post acquires a key on mount and
-   * releases it on unmount, so state here re-rendered this near-root provider
-   * for every post that scrolled in or out of the feed.
-   */
-  const refCounts = useRef(new Map<string, number>())
-  const isPruneScheduled = useRef(false)
+  const {mounted, register} = useFeedItems()
   const ax = useAnalytics()
   const langPrefs = useLanguagePrefs()
   const {t: l} = useLingui()
   const googleTranslate = useGoogleTranslate()
 
-  const acquireTranslation = useCallback((key: string) => {
-    refCounts.current.set(key, (refCounts.current.get(key) ?? 0) + 1)
+  const acquireTranslation = useCallback(
+    (key: string) => register(key, 'translations'),
+    [register],
+  )
 
-    return () => {
-      const newCount = (refCounts.current.get(key) ?? 1) - 1
-      if (newCount > 0) {
-        refCounts.current.set(key, newCount)
-        return
-      }
-      refCounts.current.delete(key)
+  useEffect(() => {
+    let cancelled = false
+    // A blur and focus can release and acquire the same key during one
+    // navigation transition. Prune after the registration updates settle.
+    queueMicrotask(() => {
+      if (cancelled) return
+      setTranslationState(previous => {
+        const keysToDelete = Object.keys(previous).filter(
+          key => !mounted.get(key)?.translations,
+        )
+        if (keysToDelete.length === 0) return previous
 
-      /*
-       * Wait for the current flush of effects to finish before pruning. A
-       * release is often followed by an acquire of the same key in the same
-       * flush - going back from a thread to the feed blurs one screen and
-       * focuses the other - and the translation has to survive that.
-       */
-      if (isPruneScheduled.current) return
-      isPruneScheduled.current = true
-      queueMicrotask(() => {
-        isPruneScheduled.current = false
-        /*
-         * Drop translations that no mounted post uses anymore. Returning
-         * `prev` when there is nothing to drop (the common case) lets React
-         * skip the update entirely.
-         */
-        setTranslationState(prev => {
-          const keysToDelete = Object.keys(prev).filter(
-            k => !refCounts.current.has(k),
-          )
-          if (keysToDelete.length === 0) {
-            return prev
-          }
-          const newState = {...prev}
-          keysToDelete.forEach(k => {
-            delete newState[k]
-          })
-          return newState
-        })
+        const next = {...previous}
+        for (const key of keysToDelete) {
+          delete next[key]
+        }
+        return next
       })
+    })
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [mounted])
 
   const clearTranslation = useCallback((key: string) => {
     if (!IS_ANDROID) {
