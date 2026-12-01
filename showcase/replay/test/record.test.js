@@ -1,0 +1,105 @@
+// pins: recorder rewrites fixture URLs, keeps raw response bytes, and derives extras
+import assert from 'node:assert/strict'
+import {spawn, spawnSync} from 'node:child_process'
+import {mkdtempSync, readFileSync, readdirSync, rmSync, statSync} from 'node:fs'
+import {createServer} from 'node:http'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import {test} from 'node:test'
+import {fileURLToPath} from 'node:url'
+
+const script = fileURLToPath(new URL('../record.js', import.meta.url))
+
+test('rejects any upstream other than the Showcase VM or explicit loopback test server', () => {
+  for (const upstream of ['https://example.test', 'http://127.0.0.1:123', 'http://127.0.0.1.example.test:123']) {
+    const result = spawnSync(process.execPath, [script, '--upstream', upstream, '--out', '/unused'], {encoding: 'utf8'})
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /only the Showcase VM may be recorded/)
+  }
+})
+
+test('records responses and derives E1–E4 without storing request secrets', {timeout: 10000}, async t => {
+  const calls = []
+  let upstream
+  const vm = createServer(async (req, res) => {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    calls.push({path: req.url, auth: req.headers.authorization, body: Buffer.concat(chunks).toString()})
+    if (req.url === '/xrpc/_health') {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'application/json', 'set-cookie': 'upstream-cookie=secret',
+      etag: '"dynamic"', 'atproto-repo-rev': 'dynamic',
+    })
+    res.end(JSON.stringify({origin: upstream, image: upstream + '/img/example'}))
+  })
+  vm.listen(0, '127.0.0.1')
+  await once(vm, 'listening')
+  upstream = `http://127.0.0.1:${vm.address().port}`
+  t.after(() => new Promise(resolve => vm.close(resolve)))
+
+  const root = mkdtempSync(join(tmpdir(), 'replay-record-'))
+  const out = join(root, 'pass')
+  t.after(() => rmSync(root, {recursive: true, force: true}))
+  const child = spawn(process.execPath, [script, '--upstream', upstream, '--allow-test-upstream',
+    '--out', out, '--listen', '127.0.0.1:0'], {stdio: ['ignore', 'pipe', 'pipe']})
+  const closed = once(child, 'close')
+  let errors = ''
+  child.stderr.setEncoding('utf8').on('data', chunk => { errors += chunk })
+  t.after(async () => {
+    if (child.exitCode === null) child.kill()
+    await closed
+  })
+  const base = await new Promise((resolve, reject) => {
+    let line = ''
+    child.stdout.setEncoding('utf8').on('data', chunk => {
+      line += chunk
+      const match = /listening on (http:\/\/127\.0\.0\.1:[0-9]+)/.exec(line)
+      if (match) resolve(match[1])
+    })
+    closed.then(([code]) => reject(new Error(`Recorder exited ${code}: ${errors}`)))
+  })
+  assert.equal(await (await fetch(base + '/__record/ready')).text(), 'ok')
+  assert.equal((await fetch(base + '/__record/tag?name=ios', {method: 'POST'})).status, 204)
+  const headers = {authorization: 'test-request-auth'}
+  const login = await fetch(base + '/xrpc/login', {method: 'POST', headers, body: 'test-request-body'})
+  assert.deepEqual(await login.json(), {origin: base, image: base + '/img/example'})
+
+  const typeahead = '/xrpc/app.bsky.actor.searchActorsTypeahead'
+  const posts = '/xrpc/app.bsky.feed.searchPostsV2'
+  await (await fetch(`${base}${typeahead}?q=abc&limit=8`, {headers})).text()
+  await (await fetch(`${base}${posts}?q=abc&sort=top`)).text()
+  await fetch(base + '/__record/tag?name=extras', {method: 'POST'})
+  const result = await fetch(base + '/__record/extras', {method: 'POST'})
+  assert.deepEqual(await result.json(), {sent: 5, failed: 0})
+  assert.equal((await fetch(base + '/__record/stop', {method: 'POST'})).status, 204)
+  assert.deepEqual(await closed, [0, null], errors)
+
+  assert.deepEqual(calls.slice(3).map(({path, auth}) => [path, auth]), [
+    [`${typeahead}?limit=8&q=a`, 'test-request-auth'],
+    [`${typeahead}?limit=8&q=ab`, 'test-request-auth'],
+    [`${posts}?q=abc&sort=recent`, undefined],
+    ['/xrpc/app.bsky.actor.searchActors?q=abc&limit=25', 'test-request-auth'],
+    ['/xrpc/_health', undefined],
+  ])
+  assert.equal(calls[0].body, 'test-request-body')
+  assert.equal(statSync(out).mode & 0o777, 0o700)
+  assert.deepEqual(readdirSync(out).sort(), ['capture.jsonl', 'raw', 'sent'])
+  const manifest = readFileSync(join(out, 'capture.jsonl'), 'utf8')
+  const captures = manifest.trimEnd().split('\n').map(line => JSON.parse(line))
+  assert.equal(captures.length, calls.length)
+  assert.equal(captures[0].key, 'POST /xrpc/login auth ')
+  assert.equal(captures[0].tag, 'ios')
+  assert.equal(captures[3].tag, 'extras')
+  assert.equal(captures[7].status, 404)
+  assert.ok(captures.every(capture => capture.latencyMs >= 0))
+  assert.equal(JSON.parse(readFileSync(join(out, captures[0].raw))).origin, upstream)
+  assert.equal(JSON.parse(readFileSync(join(out, captures[0].sent))).origin, base)
+  const saved = [manifest, ...captures.flatMap(capture =>
+    [capture.raw, capture.sent].map(file => readFileSync(join(out, file), 'utf8')))].join('')
+  assert.doesNotMatch(saved, /test-request-(body|auth)|upstream-cookie|atproto-repo-rev|"etag"|"date"/)
+})
