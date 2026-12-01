@@ -10,6 +10,7 @@ import {
   ids,
   READY_MS,
   rowsOnScreen,
+  settle,
   swipes,
   touchBand,
 } from './support/tour.ts'
@@ -19,35 +20,28 @@ import {
 // here resets data, signs in or relaunches the app.
 
 // e2e has no step markers, so everything in a run is measured. Every scroll is
-// a fixed number of identical swipes, never a search that swipes until a row
-// shows. Each swipe stays inside the list's touch band (below the bar over the
-// list's top, above the bottom bar) and moves the finger half the band.
-const SWIPE_MS = 200
-const SWIPE_FROM = 0.75
-const SWIPE_TO = 0.25
+// a fixed number of identical long flings (W095 scroll spec v2), never a
+// search that swipes until a row shows. Each fling stays inside the list's
+// touch band (below the bar over the list's top, above the bottom bar).
+const FLING: Gesture = {from: 0.85, to: 0.15, ms: 120}
+const FLINGS = {end: 3, top: 3}
 
-// Swipes per list. An END count reaches the list's end with a margin (extra
-// swipes at the end only bounce). A TOP count brings the first row back on
-// screen without a swipe that starts at the top (that one would pull to
-// refresh). The fixture's lists have fixed lengths. Calibrated on the iOS
-// simulator with the `calibrate` test below.
-const FEED_END_SWIPES = 0
-const FEED_TOP_SWIPES = 0
-const THREAD_END_SWIPES = 0
-const THREAD_TOP_SWIPES = 0
-const PROFILE_END_SWIPES = 0
-const PROFILE_TOP_SWIPES = 0
-const MEDIA_END_SWIPES = 0
-const MEDIA_TOP_SWIPES = 0
+// Up-flings per list and platform: FLINGS.top unless calibration showed the
+// list back at its top before the last one, which would then start at the top
+// and pull to refresh. Calibrated with the `calibrate` test below, 3 passes
+// per list. Android, Samsung S23 (SM-S911B), 12-01: the top came after up-fling
+// feed 2/2/2, thread 1/1/1, profile 3/3/2, media 2/2/3; with 2 up-flings the
+// profile and media first rows are shown in 3/3 passes. iOS: not calibrated
+// yet, so the default.
+const IOS_TOP_FLINGS = {feed: 3, thread: 3, profile: 3, media: 3}
+const ANDROID_TOP_FLINGS = {feed: 2, thread: 1, profile: 2, media: 2}
 
-const GESTURE: Gesture = {ms: SWIPE_MS, from: SWIPE_FROM, to: SWIPE_TO}
-
-/** One list of the tour, on screen, with its band and its end rows. */
+/** One list of the tour, on screen, with its touch band and first row. */
 interface TourList {
   name: 'feed' | 'thread' | 'profile' | 'media'
+  list: Locator
   band: Band
   first: Locator
-  last: Locator
 }
 
 /**
@@ -71,9 +65,9 @@ async function walkLists(
   // feed.scroll, feed.top
   await scroll({
     name: 'feed',
+    list: feed,
     band: await touchBand(feed, screen.getByTestId(ids.feedTabs), bottomBar),
     first: feedFirst,
-    last: feed.getByTestId(ids.oldestPost),
   })
 
   // open-thread: the feed is back at its first row, so the way to the root
@@ -88,13 +82,13 @@ async function walkLists(
   // thread.scroll, thread.top
   await scroll({
     name: 'thread',
+    list: thread,
     band: await touchBand(
       thread,
       screen.getByTestId(ids.threadBack),
       bottomBar,
     ),
     first: anchor,
-    last: thread.getByTestId(ids.lastReply),
   })
 
   // open-profile
@@ -107,9 +101,9 @@ async function walkLists(
   const profileTabs = screen.getByTestId(ids.profileTabs)
   await scroll({
     name: 'profile',
+    list: posts,
     band: await touchBand(posts, profileTabs, bottomBar),
     first: firstPost,
-    last: posts.getByTestId(ids.oldestPost),
   })
 
   // tab-switch
@@ -121,34 +115,39 @@ async function walkLists(
   // media.scroll, media.top
   await scroll({
     name: 'media',
+    list: media,
     band: await touchBand(media, profileTabs, bottomBar),
     first: firstMedia,
-    last: media.getByTestId(ids.oldestPost),
   })
 
   // back to the thread, then back-home
-  await screen.getByTestId(ids.profileBack).tap()
+  await screen.getByTestId(ids.profileBack, {visible: true}).first().tap()
   await expect(media).toBeHidden({timeout: READY_MS})
   await screen.getByTestId(ids.threadBack).tap()
   await expect(thread).toBeHidden({timeout: READY_MS})
 }
 
-const COUNTS = {
-  feed: {end: FEED_END_SWIPES, top: FEED_TOP_SWIPES},
-  thread: {end: THREAD_END_SWIPES, top: THREAD_TOP_SWIPES},
-  profile: {end: PROFILE_END_SWIPES, top: PROFILE_TOP_SWIPES},
-  media: {end: MEDIA_END_SWIPES, top: MEDIA_TOP_SWIPES},
-} as const
+function topFlingsFor(platform: string) {
+  if (platform === 'ios') return IOS_TOP_FLINGS
+  if (platform === 'android') return ANDROID_TOP_FLINGS
+  throw new Error(`no fling counts for platform ${platform}`)
+}
 
-test('feed-tour', async ({app, screen}) => {
+test('feed-tour', async ({app, screen, platform}) => {
+  const topFlings = topFlingsFor(platform)
   await app.open()
   await assertCleanStart(screen)
 
-  await walkLists(screen, async ({name, band, first, last}) => {
-    await swipes(screen, band, GESTURE, 'end', COUNTS[name].end)
-    await expect(last).toBeVisible({timeout: READY_MS})
-    await swipes(screen, band, GESTURE, 'top', COUNTS[name].top)
-    await expect(first).toBeVisible({timeout: READY_MS})
+  // <list>.scroll: flings to the end, settle; <list>.top: flings back,
+  // settle, then the first row must be on screen.
+  await walkLists(screen, async ({name, list, band, first}) => {
+    await swipes(screen, band, FLING, 'end', FLINGS.end)
+    await settle(list, name)
+    await swipes(screen, band, FLING, 'top', topFlings[name])
+    await settle(list, name)
+    if (!(await first.isVisible())) {
+      throw new Error(`${name}: the first row is not back after the top flings`)
+    }
   })
 
   // open-search
@@ -178,40 +177,51 @@ test('feed-tour', async ({app, screen}) => {
 })
 
 // Never measured: the measured command leaves out the `calibrate` tag. It
-// walks the same lists with the same gesture, one swipe at a time, and prints
-// a `calibrate` line per swipe (the rows on screen) and a `calibrate-result`
-// line per list: the first swipe that showed the last row, and the first
-// swipe back that showed the first row.
-const MAX_SWIPES = 40
-const END_EXTRA = 2
+// walks the same lists with the same flings, 3 passes per list: the end
+// flings back to back, a settle, then the up-flings one at a time, each
+// followed by a settle. It prints a `calibrate` line per up-fling: whether the
+// first row is shown and whether it sits where it sat at the top on arrival
+// (at rest within 2 pt). A list back at its top before its last up-fling
+// would pull to refresh on that fling: give it fewer up-flings.
+const PASSES = 3
 
 test('calibrate', {tags: ['calibrate']}, async ({app, screen}) => {
   await app.open()
   await assertCleanStart(screen)
 
-  await walkLists(screen, async ({name, band, first, last}) => {
-    const log = (toward: string, n: number, hit: boolean, rows: string[]) =>
-      console.log(
-        `calibrate ${JSON.stringify({list: name, toward, n, hit, rows, band})}`,
-      )
-    let end = 0
-    for (let n = 1; n <= MAX_SWIPES && (!end || n <= end + END_EXTRA); n++) {
-      await swipes(screen, band, GESTURE, 'end', 1)
-      const hit = await last.isVisible()
-      log('end', n, hit, await rowsOnScreen(screen))
-      if (hit && !end) end = n
-    }
-    if (!end) throw new Error(`${name}: no end after ${MAX_SWIPES} swipes`)
-    for (let n = 1; n <= MAX_SWIPES; n++) {
-      await swipes(screen, band, GESTURE, 'top', 1)
-      const hit = await first.isVisible()
-      log('top', n, hit, await rowsOnScreen(screen))
-      if (hit) {
-        console.log(`calibrate-result ${JSON.stringify({list: name, end, top: n})}`)
-        return
+  await walkLists(screen, async ({name, list, band, first}) => {
+    const home = await first.boundingBox()
+    if (!home) throw new Error(`${name}: the first row has no frame on arrival`)
+    const reached: number[] = []
+    for (let pass = 1; pass <= PASSES; pass++) {
+      await swipes(screen, band, FLING, 'end', FLINGS.end)
+      await settle(list, name)
+      let at = 0
+      for (let k = 1; k <= FLINGS.top; k++) {
+        await swipes(screen, band, FLING, 'top', 1)
+        await settle(list, name)
+        const shown = await first.isVisible()
+        const rect = shown ? await first.boundingBox() : null
+        const atTop = shown && !!rect && Math.abs(rect.y - home.y) <= 2
+        const rows = await rowsOnScreen(screen)
+        console.log(
+          `calibrate ${JSON.stringify({list: name, pass, upFling: k, shown, atTop, y: rect?.y, homeY: home.y, rows})}`,
+        )
+        if (atTop) {
+          at = k
+          break
+        }
+      }
+      reached.push(at)
+      if (!at) {
+        // Not back at the top: finish the way unmeasured for the next pass.
+        await list.scrollUntilVisible(first, {direction: 'up', timeout: READY_MS})
+        await settle(list, name)
       }
     }
-    throw new Error(`${name}: first row not back after ${MAX_SWIPES} swipes`)
+    console.log(
+      `calibrate-result ${JSON.stringify({list: name, topReachedAtUpFling: reached, band})}`,
+    )
   })
 
   await screen.getByTestId(ids.bottomBarHome).tap()

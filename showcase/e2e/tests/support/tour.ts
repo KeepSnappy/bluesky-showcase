@@ -3,7 +3,7 @@ import type {Locator, Screen} from 'e2e'
 
 export const READY_MS = 30_000
 
-/** One swipe toward a list's end: from and to are shares of the touch band. */
+/** One fling toward a list's end: from and to are shares of the touch band. */
 export interface Gesture {
   ms: number
   from: number
@@ -26,7 +26,9 @@ export const ids = {
   profileMedia: 'profileMediaFeed-flatlist',
   profileTabs: 'profilePager-selector-0',
   mediaTab: 'profilePager-selector-2',
-  profileBack: 'profileCompactBackBtn',
+  // The full header's back button shows with the list at its top, the
+  // compact header's once it is scrolled.
+  profileBack: /^profile(Header|Compact)BackBtn$/,
   newestMediaPost: 'feedPost-3lfiw3n6si222',
   bottomBarHome: 'bottomBarHomeBtn',
   bottomBarSearch: 'bottomBarSearchBtn',
@@ -91,11 +93,39 @@ export async function swipes(
   }
 }
 
+const ROW_ID = /^(feedPost-|postThreadItem-by-)/
+const SETTLE_POLL_MS = 200
+const SETTLE_MAX_MS = 5_000
+
+/**
+ * Not a measured gesture: reads the list's first visible row frame every
+ * 200 ms until two reads match, at most 5 s, then fails "<list> did not
+ * settle". Returns the settled frame's top.
+ */
+export async function settle(list: Locator, name: string): Promise<number> {
+  const row = list.getByTestId(ROW_ID, {visible: true}).first()
+  const deadline = Date.now() + SETTLE_MAX_MS
+  let before = JSON.stringify(await row.boundingBox())
+  for (;;) {
+    await new Promise(resolve => setTimeout(resolve, SETTLE_POLL_MS))
+    const rect = await row.boundingBox()
+    const now = JSON.stringify(rect)
+    if (rect && now === before) return rect.y
+    if (Date.now() > deadline) throw new Error(`${name} did not settle`)
+    before = now
+  }
+}
+
 /** The ids of the post and reply rows on screen now, top to bottom. */
 export async function rowsOnScreen(screen: Screen) {
   return (await screen.tree())
     .split('\n')
-    .map(line => /#((?:feedPost-|postThreadItem-by-)\S+)/.exec(line.trim())?.[1])
+    .map(
+      line =>
+        /(?:#|testid=")((?:feedPost-|postThreadItem-by-)[^\s"]+)/.exec(
+          line.trim(),
+        )?.[1],
+    )
     .filter((id): id is string => !!id)
 }
 

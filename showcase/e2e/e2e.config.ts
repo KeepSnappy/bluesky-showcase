@@ -24,6 +24,24 @@ function iosDevice(): string | DeviceProvider | undefined {
   }
 }
 
+// A plain device string is matched as a phone's name, so a phone's serial
+// (E2E_ANDROID_SERIAL, or ANDROID_SERIAL as KeepSnappy sets it) is pinned as
+// the device id instead. Emulator serials work either way.
+function androidDevice(): DeviceProvider | undefined {
+  const serial = process.env.E2E_ANDROID_SERIAL ?? process.env.ANDROID_SERIAL
+  if (!serial) return undefined
+  // agent-device sends a client's `serial` with every request, which selects
+  // the phone by serial; a provider lease needs a client config anyway.
+  const client = {serial} as DeviceClientConfig
+  return {
+    name: 'android-serial',
+    async acquire() {
+      return {id: serial, deviceId: serial, client}
+    },
+    async release() {},
+  }
+}
+
 export default {
   tests: ['tests/**/*.e2e.ts'],
   targets: [
@@ -34,10 +52,7 @@ export default {
     },
     {
       name: 'android',
-      engine: mobile({
-        platform: 'android',
-        device: process.env.E2E_ANDROID_SERIAL,
-      }),
+      engine: mobile({platform: 'android', device: androidDevice()}),
       app: {bundleId},
     },
   ],
