@@ -1,0 +1,9 @@
+app:
+  bundle_id: com.keepsnappy.showcase
+  scheme: bluesky://
+  wait_for_activation: true
+repetitions: 5
+flows:
+  runner: command
+  command: [node_modules/.bin/wdio, run, wdio.ios.conf.js]
+timeout_seconds: 900
