@@ -1,0 +1,96 @@
+import {findShown, ios, waitShown} from './find.js'
+import {BUNDLE, SCHEME} from './plan.js'
+
+export const platform = () => (ios() ? 'ios' : 'android')
+
+export async function applySettings() {
+  await browser.updateSettings(platform() === 'ios'
+    ? {
+      animationCoolOffTimeout: 0,
+      waitForIdleTimeout: 0,
+      shouldUseCompactResponses: true,
+      snapshotMaxDepth: 62,
+    }
+    : {
+      waitForIdleTimeout: 0,
+      actionAcknowledgmentTimeout: 0,
+      waitForSelectorTimeout: 0,
+      enableMultiWindows: true,
+      ignoreUnimportantViews: true,
+    })
+}
+
+const app = () => (ios() ? {bundleId: BUNDLE} : {appId: BUNDLE})
+export const activate = () => browser.execute('mobile: activateApp', app())
+export const terminate = () => browser.execute('mobile: terminateApp', app())
+
+export async function deepLink(url) {
+  if (ios()) {
+    await browser.execute('mobile: deepLink', {url, bundleId: BUNDLE})
+    let buttons
+    try {
+      buttons = await browser.execute('mobile: alert', {action: 'getButtons'})
+    } catch (error) {
+      if (!isMissingAlert(error)) throw error
+    }
+    if (Array.isArray(buttons) && buttons.includes('Open')) {
+      await browser.execute('mobile: alert', {action: 'accept', buttonLabel: 'Open'})
+    }
+  } else {
+    await browser.execute('mobile: deepLink', {url, package: BUNDLE})
+  }
+}
+
+function isMissingAlert(error) {
+  return /no such alert/i.test([error?.name, error?.message].join(' '))
+}
+
+export async function alertText() {
+  try {
+    return await browser.getAlertText()
+  } catch (error) {
+    if (isMissingAlert(error)) return null
+    throw error
+  }
+}
+
+export async function noAlert() {
+  const text = await alertText()
+  if (text !== null) {
+    throw new Error('A system alert is on screen at the start of the run: "' + text + '"')
+  }
+}
+
+export async function noDialog() {
+  const modal = await findShown({re: '[A-Za-z0-9]*(?:Dialog|Modal)'})
+  if (modal) {
+    const id = await modal.getAttribute(ios() ? 'name' : 'resource-id')
+    throw new Error('A sheet or modal is open at the start of the run (' + id + ')')
+  }
+}
+
+export async function resetFixture() {
+  const url = process.env.SHOWCASE_RESET_URL ?? 'http://127.0.0.1:1987/reset'
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {'X-Showcase-Reset': '1'},
+    redirect: 'error',
+    signal: AbortSignal.timeout(120_000),
+  })
+  if (response.status !== 204) {
+    throw new Error('Showcase fixture reset failed (HTTP ' + response.status + ')')
+  }
+}
+
+export const SIGN_IN = SCHEME + 'intent/showcase-signin'
+export const SIGN_OUT = SCHEME + 'intent/showcase-signout'
+
+export async function signIn() {
+  await deepLink(SIGN_IN)
+  await waitShown({id: 'postText', in: 'followingFeedPage-feed-flatlist'})
+}
+
+export async function signOut() {
+  await deepLink(SIGN_OUT)
+  await waitShown({id: 'signInButton'})
+}

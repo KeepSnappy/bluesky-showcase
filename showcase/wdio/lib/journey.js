@@ -1,0 +1,158 @@
+import {waitGone, waitShown} from './find.js'
+import {approachRoot, band, scrollCycle} from './scroll.js'
+import {activate, noAlert, noDialog} from './session.js'
+
+const FEED = 'followingFeedPage-feed-flatlist'
+const THREAD = 'postThreadList'
+const PROFILE = 'profilePostsFeed-flatlist'
+const MEDIA = 'profileMediaFeed-flatlist'
+const SEARCH_RESULTS = 'searchPosts-top'
+const ROOT = 'feedPost-3lfiw4ubzk222'
+const OLDEST_POST = 'feedPost-3lfiw3cp4c222'
+const PROFILE_TABS = 'profilePager-selector-0'
+const THREAD_BACK = 'postThreadBackBtn'
+
+async function click(id, list) {
+  const element = await waitShown({id, in: list})
+  await element.click()
+}
+
+export function defineFeedTour({farm}) {
+  const feedFirst = {id: 'feedPost-3lfiw5nzyq222', in: FEED}
+  const threadFirst = {id: 'postThreadItem-by-lumenfern-studio.test', in: THREAD}
+  const profileFirst = {id: ROOT, in: PROFILE}
+  const mediaFirst = {id: 'feedPost-3lfiw3n6si222', in: MEDIA}
+  let feedBand
+  let threadBand
+  let profileBand
+  let mediaBand
+
+  it('nav: clean start', async () => {
+    if (!farm) await activate()
+    await waitShown({id: 'HomeScreen'})
+    await noAlert()
+    await noDialog()
+  })
+
+  it('feed.load', async () => {
+    await waitShown({id: 'postText', in: FEED})
+  })
+
+  it('nav: feed first row', async () => {
+    await waitShown(feedFirst)
+    feedBand = await band(FEED, 'homeScreenFeedTabs')
+  })
+
+  it('feed.scroll', async () => {
+    await scrollCycle('feed', feedBand, 'end', {id: OLDEST_POST, in: FEED})
+  })
+
+  it('feed.top', async () => {
+    await scrollCycle('feed', feedBand, 'top', feedFirst)
+  })
+
+  it('nav: approach root post', async () => {
+    await approachRoot(feedBand, {id: ROOT, in: FEED})
+  })
+
+  it('open-thread', async () => {
+    await click(ROOT, FEED)
+    await waitShown({id: THREAD})
+  })
+
+  it('nav: thread anchor', async () => {
+    await waitShown(threadFirst)
+    threadBand = await band(THREAD, THREAD_BACK)
+  })
+
+  it('thread.scroll', async () => {
+    await scrollCycle('thread', threadBand, 'end', {
+      id: 'postThreadItem-by-quiet-orchard.test',
+      in: THREAD,
+    })
+  })
+
+  it('thread.top', async () => {
+    await scrollCycle('thread', threadBand, 'top', threadFirst)
+  })
+
+  it('open-profile', async () => {
+    await click('postThreadAuthorLink', THREAD)
+    await waitShown({id: PROFILE})
+  })
+
+  it('nav: profile first post', async () => {
+    await waitShown(profileFirst)
+    profileBand = await band(PROFILE, PROFILE_TABS)
+  })
+
+  it('profile.scroll', async () => {
+    await scrollCycle('profile', profileBand, 'end', {id: OLDEST_POST, in: PROFILE})
+  })
+
+  it('profile.top', async () => {
+    await scrollCycle('profile', profileBand, 'top', profileFirst)
+  })
+
+  it('tab-switch', async () => {
+    await click('profilePager-selector-2')
+    await waitShown({id: MEDIA})
+  })
+
+  it('nav: media first post', async () => {
+    await waitShown(mediaFirst)
+    mediaBand = await band(MEDIA, PROFILE_TABS)
+  })
+
+  it('media.scroll', async () => {
+    await scrollCycle('media', mediaBand, 'end', {id: OLDEST_POST, in: MEDIA})
+  })
+
+  it('media.top', async () => {
+    await scrollCycle('media', mediaBand, 'top', mediaFirst)
+  })
+
+  it('nav: back to thread', async () => {
+    await click('profileCompactBackBtn')
+    await waitGone({id: MEDIA})
+  })
+
+  it('back-home', async () => {
+    await click(THREAD_BACK)
+    await waitGone({id: THREAD})
+  })
+
+  it('open-search', async () => {
+    await click('bottomBarSearchBtn')
+    await waitShown({id: 'searchScreen'})
+  })
+
+  it('nav: type query', async () => {
+    const input = await waitShown({id: 'searchScreenInput'})
+    await input.click()
+    await input.addValue('lumenfern')
+    const value = await input.getText()
+    if (value !== 'lumenfern') throw new Error('search field reads ' + value)
+  })
+
+  it('search.query', async () => {
+    await click('searchAutocompleteSubmit')
+    await waitShown({id: SEARCH_RESULTS})
+  })
+
+  it('open-result', async () => {
+    await click('postText', SEARCH_RESULTS)
+    await waitShown({id: THREAD})
+  })
+
+  it('nav: back from result', async () => {
+    await waitShown(threadFirst)
+    await click(THREAD_BACK)
+    await waitGone({id: THREAD})
+  })
+
+  it('back-home-2', async () => {
+    await click('bottomBarHomeBtn')
+    await waitShown({id: 'HomeScreen'})
+  })
+}
