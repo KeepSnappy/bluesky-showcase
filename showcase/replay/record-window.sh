@@ -14,6 +14,13 @@ record_base=http://127.0.0.1:8787
 reset_base=http://127.0.0.1:1987
 bundle_id=com.keepsnappy.showcase
 
+require_go() {
+  if [[ ! "$1" =~ ^W095-REPLAY-GO-[0-9]{8}-[0-9]{4}$ ]]; then
+    printf '%s\n' 'Missing or invalid --go W095-REPLAY-GO-<yyyymmdd-hhmm> from the lead' >&2
+    exit 2
+  fi
+}
+
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
 loopback() {
@@ -137,6 +144,8 @@ cleanup() {
 
 run_window() {
   local out=$1 ios_journey android_journey pass pass_dir log booted e2e_head wdio_head
+  local go=${2:-}
+  require_go "$go"
   # The EXIT trap also runs after this function returns.
   recorder_pid='' tunnel_pid='' vm_start_attempted=no
   local_preflight "$out"
@@ -164,6 +173,7 @@ run_window() {
   umask 077
   mkdir "$out"
   {
+    printf 'go   %s\n' "$go"
     printf 'e2e  %s\n' "$e2e_head"
     printf 'wdio %s\n' "$wdio_head"
   } > "$out/heads.txt"
@@ -223,12 +233,21 @@ run_window() {
 }
 
 main() {
-  local check_only=no out parent
+  local check_only=no out parent go=''
   if [[ "${1:-}" == --check-only ]]; then
     check_only=yes
     shift
   fi
-  [[ $# == 1 ]] || die "Usage: $0 [--check-only] <outDir>"
+  if [[ "$check_only" == no ]]; then
+    if [[ "${1:-}" == --go ]]; then
+      go=${2:-}
+      require_go "$go"
+      shift 2
+    else
+      require_go ''
+    fi
+  fi
+  [[ $# == 1 ]] || die "Usage: $0 [--check-only | --go <lead-token>] <outDir>"
   [[ -n "$1" && "${1%/}" != '' ]] || die 'Expected a new output directory'
   out=${1%/}
   if [[ "$out" != /* ]]; then out="$PWD/$out"; fi
@@ -244,8 +263,8 @@ main() {
   fi
   # The positional parameters belong to the child shell.
   # shellcheck disable=SC2016
-  exec lockf -k -t 0 "$fixture_lock" bash -c 'source "$1"; run_window "$2"' \
-    bash "$replay_dir/record-window.sh" "$out"
+  exec lockf -k -t 0 "$fixture_lock" bash -c 'source "$1"; run_window "$2" "$3"' \
+    bash "$replay_dir/record-window.sh" "$out" "$go"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi
