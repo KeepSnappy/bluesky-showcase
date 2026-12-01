@@ -22,11 +22,8 @@ export const TOP_TAP = {
   profile: 'profilePager-selector-0',
   media: 'profilePager-selector-2',
 }
-// Precise drags from the top of the feed to the root post, per platform.
-// android: S23 (SM-S911B) 12-01, back to back from the top: the root post at y 997 of band 354-2055
-// after 8 drags; after 7 it was still one row below the screen.
-// ios: the S23 count (each drag is the same band fraction and the feed rows match); the sim smoke checks it.
-export const ROOT_DRAGS = {ios: 8, android: 8}
+// The root approach drags one precise stroke at a time until the root post is whole in the band.
+export const ROOT_MAX_DRAGS = 15
 
 export const STEPS = [
   'feed.load',

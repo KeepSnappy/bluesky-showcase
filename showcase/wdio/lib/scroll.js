@@ -1,19 +1,11 @@
 import {setTimeout as delay} from 'node:timers/promises'
 
-import {describe, ios, rect, settled, waitShown} from './find.js'
+import {describe, findShown, ios, rect, settled, waitShown} from './find.js'
 import {appendFileSync} from 'node:fs'
 
-import {DRAG, IDLE, MIN_BAND, PRECISE, ROOT_DRAGS, SCROLLS, TOP_TAP} from './plan.js'
+import {DRAG, IDLE, MIN_BAND, PRECISE, ROOT_MAX_DRAGS, SCROLLS, TOP_TAP} from './plan.js'
 
 const platform = () => (ios() ? 'ios' : 'android')
-
-export function rootDrags() {
-  const count = ROOT_DRAGS[platform()]
-  if (!Number.isInteger(count) || count < 1) {
-    throw new Error('lib/plan.js ROOT_DRAGS.' + platform() + ' is not filled')
-  }
-  return count
-}
 
 export async function band(listId, barId) {
   const list = await rect(await waitShown({id: listId}))
@@ -86,17 +78,29 @@ export async function scrollTop(list, b, rows, first) {
 
 // WDIO_Y_OUT: each list's first-row y when the list first shows and after its way back to the top.
 export function recordY(list, phase, r) {
-  const out = process.env.WDIO_Y_OUT
-  if (out) appendFileSync(out, JSON.stringify({list, phase, y: r.y}) + '\n')
+  record({list, phase, y: r.y})
 }
 
-// The drags, then a settle on the root post (a tap on a moving list only stops it), then the
-// whole post must sit inside the touch band, clear of the bars over and under the list.
+function record(row) {
+  const out = process.env.WDIO_Y_OUT
+  if (out) appendFileSync(out, JSON.stringify(row) + '\n')
+}
+
+// From the settled top of the feed, one precise drag at a time (no momentum) until the root post
+// sits whole inside the touch band, at most ROOT_MAX_DRAGS; then a settle on it (a tap on a moving
+// list only stops it). The drag count goes to WDIO_Y_OUT so runs can be compared.
 export async function approachRoot(b, target) {
-  await preciseDrags(b, rootDrags())
-  const r = await settled(target)
-  if (r.y < b.top || r.y + r.height > b.bottom) {
-    throw new Error(describe(target) + ' not inside the touch band (y ' + r.y + '..' + (r.y + r.height) +
-      ', band ' + b.top + '..' + b.bottom + ')')
+  for (let n = 1; n <= ROOT_MAX_DRAGS; n++) {
+    await preciseDrags(b, 1)
+    const el = await findShown(target)
+    const r = el && await rect(el).catch(() => null)
+    if (r && r.y >= b.top && r.y + r.height <= b.bottom) {
+      const done = await settled(target)
+      if (done.y >= b.top && done.y + done.height <= b.bottom) {
+        record({list: 'root', drags: n, y: done.y})
+        return
+      }
+    }
   }
+  throw new Error(describe(target) + ' not inside the touch band after ' + ROOT_MAX_DRAGS + ' drags')
 }
