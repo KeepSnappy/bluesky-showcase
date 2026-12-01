@@ -139,7 +139,9 @@ async function walkLists(
   })
 
   // tab-switch
-  await screen.getByTestId(ids.mediaTab).tap()
+  const mediaTab = screen.getByTestId(ids.mediaTab)
+  await settleRect(mediaTab, 'the Media tab')
+  await mediaTab.tap()
   const media = screen.getByTestId(ids.profileMedia)
   const firstMedia = media.getByTestId(ids.newestMediaPost).first()
   await expect(firstMedia).toBeVisible({timeout: READY_MS})
@@ -182,10 +184,14 @@ test('feed-tour', async ({app, screen, platform}) => {
     // <list>.top
     if (name === 'feed') {
       await screen.getByTestId(ids.bottomBarHome).tap()
-    } else if (name === 'profile') {
-      await screen.getByTestId(ids.profileTabs).tap()
-    } else if (name === 'media') {
-      await screen.getByTestId(ids.mediaTab).tap()
+    } else if (name === 'profile' || name === 'media') {
+      const activeTab = screen.getByTestId(
+        name === 'profile' ? ids.profileTabs : ids.mediaTab,
+      )
+      // A moving pager header can attribute the same tap to a different
+      // component path, even after the first visible list row has settled.
+      await settleRect(activeTab, `the ${name} tab`)
+      await activeTab.tap()
     } else {
       await swipes(screen, band, DRAG, 'top', DRAGS)
     }
