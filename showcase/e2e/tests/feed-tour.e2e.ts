@@ -32,7 +32,9 @@ const UP_FLINGS = 3
 // accepted). Decided per list in the one smoke run (SHOWCASE_TOUR_DECIDE=1),
 // then fixed for every measured run.
 type TopMethod = 'statusBar' | 'flings'
-const IOS_TOP = {thread: 'statusBar', profile: 'statusBar', media: 'statusBar'} as const
+// iOS smoke 12-01 20:00 (iPhone 17 sim): one status-bar tap didn't bring the
+// first row back on any pushed list; 3 up-flings did, so iOS uses flings too.
+const IOS_TOP = {thread: 'flings', profile: 'flings', media: 'flings'} as const
 const ANDROID_TOP = {thread: 'flings', profile: 'flings', media: 'flings'} as const
 // A point in the status bar, the top centre of the screen.
 const STATUS_BAR_Y = 20
