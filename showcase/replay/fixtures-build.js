@@ -4,15 +4,9 @@ import {join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {parseArgs} from 'node:util'
 import {VM_ORIGIN, requestFromKey} from './record.js'
-import {ORIGIN_PLACEHOLDER, hasTextBody, headerSubset} from './server.js'
+import {ORIGIN_PLACEHOLDER, hasTextBody, headerSubset, isSessionError, SESSION_ROUTES} from './server.js'
 
 const VM_HOST = new URL(VM_ORIGIN).host
-const SESSION_ROUTES = new Set([
-  '/xrpc/com.atproto.server.createSession',
-  '/xrpc/com.atproto.server.getSession',
-  '/xrpc/com.atproto.server.refreshSession',
-  '/xrpc/com.atproto.server.deleteSession',
-])
 const PUBLIC_KEY = /("publicKeyMultibase"\s*:\s*)("(?:[^"\\]|\\.)*")/g
 const TOKEN_FIELD = /("(accessJwt|refreshJwt)"\s*:\s*)"(?:[^"\\]|\\.)*"/g
 const JWT = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g
@@ -153,13 +147,46 @@ function medianLatency(times) {
   return Math.round(median / 5) * 5
 }
 
+function captureErrors(captures) {
+  const flagged = []
+  let fatal = false
+  for (const capture of captures) {
+    const {status, key, pass, seq, request} = capture
+    if (status >= 200 && status < 300) continue
+    const skip = isSessionError(request.pathname, status)
+    const raw = captureBody(capture, 'raw')
+    if (status === 404 && raw.length === 0 && !skip) continue
+    const invalidToken = (status === 400 || status === 401) &&
+      /"error"\s*:\s*"(?:InvalidToken|ExpiredToken)"/.test(raw.toString('utf8'))
+    const rejected = status >= 500 || invalidToken || (skip && (status === 400 || status === 401))
+    fatal ||= rejected
+    flagged.push(`- HTTP ${status}, pass ${pass} capture ${seq}: ${JSON.stringify(key)}` +
+      (rejected ? ' (build blocked)' : skip ? ' (session fixture omitted)' : ''))
+  }
+  return {flagged, fatal}
+}
+
+function writeReport(report, totals, flagged, onePass = []) {
+  writeFileSync(report, [
+    '# Showcase replay fixture build', '', totals, '', '## Flagged HTTP responses', '',
+    ...(flagged.length ? flagged : ['None.']), '', '## Keys seen in one pass', '',
+    ...(onePass.length ? onePass : ['None.']), '',
+  ].join('\n'))
+}
+
 function build(dirs, out, report) {
   if (existsSync(out)) throw new Error(`Fixture output already exists: ${out}`)
   const captures = readCaptures(dirs)
+  const {flagged, fatal} = captureErrors(captures)
+  if (fatal) {
+    writeReport(report, 'Fixture build blocked by upstream errors.', flagged)
+    throw new Error(`Fixture build blocked by upstream errors. See ${report}`)
+  }
   const publicKey = firstPublicKey(captures)
   const groups = new Map()
   for (const capture of captures) {
     const {key, pass, method, status, latencyMs} = capture
+    if (isSessionError(capture.request.pathname, status)) continue
     const headers = headerSubset(capture.headers)
     const bytes = scrubCapturedBody(captureBody(capture, 'raw'), capture, publicKey, true)
     scanBytes(bytes, `Pass ${pass} capture ${capture.seq}`)
@@ -200,8 +227,7 @@ function build(dirs, out, report) {
   mkdirSync(join(out, 'bodies'))
   for (const [file, bytes] of bodies) writeFileSync(join(out, file), bytes)
   writeFileSync(join(out, 'index.json'), index)
-  writeFileSync(report, ['# Showcase replay fixture build', '', totals, '', '## Keys seen in one pass', '',
-    ...onePass.length ? onePass : ['None.'], ''].join('\n'))
+  writeReport(report, totals, flagged, onePass)
   console.log(totals)
 }
 

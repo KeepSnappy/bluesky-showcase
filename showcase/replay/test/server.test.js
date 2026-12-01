@@ -13,7 +13,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const session = {did: 'did:plc:reader', accessJwt: 'access', refreshJwt: 'refresh',
   didDoc: {service: [{serviceEndpoint: ORIGIN_PLACEHOLDER}]}}
 
-function fixture(t, {recordHealth = false, corrupt = false} = {}) {
+function fixture(t, {recordHealth = false, corrupt = false, refreshError = false} = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'replay-server-'))
   t.after(() => rmSync(dir, {recursive: true, force: true}))
   mkdirSync(join(dir, 'bodies'))
@@ -26,6 +26,10 @@ function fixture(t, {recordHealth = false, corrupt = false} = {}) {
     {key: 'POST /xrpc/com.atproto.server.createSession anon ', status: 200, headers, body, latencyMs: 0},
   ]
   if (recordHealth) entries.push({key: 'GET /xrpc/_health anon ', status: 404, headers: {}, body: null, latencyMs: 0})
+  if (refreshError) entries.push({
+    key: 'POST /xrpc/com.atproto.server.refreshSession auth ',
+    status: 403, headers: {}, body: null, latencyMs: 0,
+  })
   const index = JSON.stringify({version: 1, entries})
   writeFileSync(join(dir, 'index.json'), index)
   return {dir, digest: sha(index), entries}
@@ -83,8 +87,8 @@ test('recorded 404 wins over health and does not count as a miss', async t => {
   assert.deepEqual(logs, [])
 })
 
-test('serves health and session built-ins', async t => {
-  const {call} = await setup(t)
+test('serves health and session built-ins even with a recorded session error', async t => {
+  const {call} = await setup(t, {refreshError: true})
   assert.deepEqual(JSON.parse((await call('/xrpc/_health')).body), {version: 'showcase-replay'})
   const headers = {authorization: 'Bearer fixture', host: 'local.test'}
   const refresh = JSON.parse((await call('/xrpc/com.atproto.server.refreshSession', {method: 'POST', headers})).body)

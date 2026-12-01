@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import {parseArgs} from 'node:util'
 import {captureBody, firstPublicKey, readCaptures, scanDirectory, scrubCapturedBody} from './fixtures-build.js'
 import {LOCAL_ORIGIN, requestFromKey} from './record.js'
-import {createReplayServer, loadFixtures, ORIGIN_PLACEHOLDER, replaceOrigin, STORED_HEADERS} from './server.js'
+import {createReplayServer, isSessionError, loadFixtures, ORIGIN_PLACEHOLDER, replaceOrigin, STORED_HEADERS} from './server.js'
 
 async function withReplay(fixtures, latency, operation, publicOrigin = LOCAL_ORIGIN) {
   const server = createReplayServer({fixtures, latency, publicOrigin})
@@ -80,15 +80,16 @@ async function checkReplay(fixtures, base) {
 async function checkRaw(fixtures, dirs) {
   const captures = readCaptures(dirs)
   const publicKey = firstPublicKey(captures)
+  const comparable = captures.filter(({request, status}) => !isSessionError(request.pathname, status))
   await withReplay(fixtures, 'off', async base => {
-    for (const capture of captures) {
+    for (const capture of comparable) {
       const answer = await replayRequest(base, capture.key, capture.method)
       const sent = scrubCapturedBody(captureBody(capture, 'sent'), capture, publicKey)
       const bytes = scrubCapturedBody(answer.bytes, capture, publicKey)
       compare(capture, {...answer, bytes}, sent)
     }
   })
-  console.log(`Matched all ${captures.length} captured replies`)
+  console.log(`Matched ${comparable.length} captured replies (${captures.length - comparable.length} omitted)`)
 }
 
 async function checkLatency(fixtures) {

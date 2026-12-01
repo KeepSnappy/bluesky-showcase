@@ -8,6 +8,14 @@ import {fileURLToPath, pathToFileURL} from 'node:url'
 export const ORIGIN_PLACEHOLDER = '__REPLAY_ORIGIN__'
 const DEFAULT_ORIGIN = 'http://127.0.0.1:8787'
 const SESSION = '/xrpc/com.atproto.server.'
+export const SESSION_ROUTES = new Set(
+  ['createSession', 'getSession', 'refreshSession', 'deleteSession'].map(name => SESSION + name),
+)
+
+export function isSessionError(path, status) {
+  return status >= 400 && SESSION_ROUTES.has(path)
+}
+
 const RECORD_WRITES = new Set(['/xrpc/com.atproto.repo.createRecord', '/xrpc/com.atproto.repo.putRecord'])
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_MISS_ITEMS = 1000
@@ -174,7 +182,8 @@ export function createReplayServer({
       if (error instanceof URIError || error instanceof TypeError) return send(res, 400)
       throw error
     }
-    const entry = index.get(key)
+    const recorded = index.get(key)
+    const entry = isSessionError(path, recorded?.status) ? undefined : recorded
     const stub = method === 'POST' && !entry && RECORD_WRITES.has(path)
     const body = await readRequestBody(req, {retain: stub})
     if (!body) return send(res, 413)
@@ -200,7 +209,8 @@ export function createReplayServer({
     }
 
     if (method !== 'POST' && path === '/xrpc/_health') return json(res, 200, {version: 'showcase-replay'})
-    const createSession = index.get(`POST ${SESSION}createSession anon `)
+    const login = index.get(`POST ${SESSION}createSession anon `)
+    const createSession = login?.status >= 200 && login.status < 300 ? login : undefined
     if (method === 'POST' && path === SESSION + 'deleteSession') return send(res, 200)
     if (method === 'POST' && path === SESSION + 'refreshSession' && createSession) {
       return send(res, createSession.status, createSession.headers, responseBytes(createSession, origin))

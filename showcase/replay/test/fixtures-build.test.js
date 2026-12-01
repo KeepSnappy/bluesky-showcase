@@ -18,7 +18,7 @@ function session(version) {
   return `{ "did": "did:plc:reader", "accessJwt": "${jwt('access' + version)}", "refreshJwt": "${jwt('refresh' + version)}", "didDoc": {"publicKeyMultibase":"key${version}","service":[{"serviceEndpoint":"${vm}"}]} }`
 }
 
-function setup(t, {conflict = false, leak = false} = {}) {
+function setup(t, {conflict = false, leak = false, extra = []} = {}) {
   const root = mkdtempSync(join(tmpdir(), 'replay-build-'))
   t.after(() => rmSync(root, {recursive: true, force: true}))
   const passes = []
@@ -44,6 +44,7 @@ function setup(t, {conflict = false, leak = false} = {}) {
       method: 'GET', key: 'GET /only-in-pass2 anon ', status: 200, headers: {'content-type': 'application/json'},
       bytes: '{}', latencyMs: 0,
     })
+    if (pass === 2) samples.push(...extra)
     const captures = samples.map(({bytes, ...sample}, i) => {
       const seq = i + 1
       const raw = `raw/${seq}.bin`
@@ -124,4 +125,34 @@ test('fails on a leftover JWT before writing a fixture without printing the toke
   assert.match(result.stderr, /JWT/)
   assert.doesNotMatch(result.stderr, /eyJraWQi/)
   assert.equal(existsSync(out), false)
+})
+
+const refreshError = {method: 'POST', key: 'POST /xrpc/com.atproto.server.refreshSession auth ',
+  status: 403, headers: {}, bytes: '', latencyMs: 1}
+
+test('flags errors and omits session errors from the replay index', t => {
+  const {out, report, result} = setup(t, {extra: [refreshError, {
+    method: 'GET', key: 'GET /error anon ', status: 429, headers: {}, bytes: '', latencyMs: 1,
+  }]}).build('fixtures')
+  assert.equal(result.status, 0, result.stderr)
+  const {entries} = JSON.parse(readFileSync(join(out, 'index.json')))
+  assert.ok(!entries.some(entry => entry.key === refreshError.key))
+  assert.ok(entries.some(entry => entry.status === 429))
+  const text = readFileSync(report, 'utf8')
+  assert.match(text, /HTTP 403.*refreshSession.*session fixture omitted/)
+  assert.match(text, /HTTP 429.*GET \/error/)
+  assert.doesNotMatch(text, /HTTP 404/)
+})
+
+test('reports server errors and invalid sessions before writing fixtures', t => {
+  const sources = setup(t, {extra: [{...refreshError, status: 401}, {
+    method: 'GET', key: 'GET /error anon ', status: 502, headers: {}, bytes: '', latencyMs: 1,
+  }]})
+  const {out, report, result} = sources.build('fixtures')
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /blocked by upstream errors/)
+  assert.equal(existsSync(out), false)
+  const text = readFileSync(report, 'utf8')
+  assert.match(text, /HTTP 401.*refreshSession.*build blocked/)
+  assert.match(text, /HTTP 502.*GET \/error.*build blocked/)
 })
