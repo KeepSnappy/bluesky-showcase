@@ -117,7 +117,8 @@ const MinimalHeader = memo(function MinimalHeader({
     () => (moderationOpts ? moderateProfile(profile, moderationOpts) : null),
     [moderationOpts, profile],
   )
-  const [visible, setVisible] = useState(false)
+  const [scrollOffset, setScrollOffset] = useState(0)
+  const visible = scrollOffset > 100
   const [minimalHeaderHeight, setMinimalHeaderHeight] = useState(insets.top)
   const isScreenFocused = useIsFocused()
   if (!ctx) throw new Error('MinimalHeader cannot be used on web')
@@ -149,12 +150,13 @@ const MinimalHeader = memo(function MinimalHeader({
   })
 
   useAnimatedReaction(
-    () => scrollY.get() > 100,
-    (value, prev) => {
-      if (prev !== value) {
-        opacity.set(withTiming(value ? 1 : 0, {duration: 75}))
-        scheduleOnRN(setVisible, value)
+    () => scrollY.get(),
+    (offset, previousOffset) => {
+      const isVisible = offset > 100
+      if (previousOffset === null || isVisible !== (previousOffset > 100)) {
+        opacity.set(withTiming(isVisible ? 1 : 0, {duration: 75}))
       }
+      scheduleOnRN(setScrollOffset, offset)
     },
   )
 
