@@ -39,7 +39,14 @@ export const terminate = () => appCommand('terminateApp')
 
 export async function deepLink(url) {
   if (ios()) {
-    await browser.execute('mobile: deepLink', {url, bundleId: BUNDLE})
+    try {
+      await browser.execute('mobile: deepLink', {url, bundleId: BUNDLE})
+    } catch (error) {
+      // An older XCUITest (BrowserStack's iPhone 15 Pro, 12-01) has no mobile: deepLink; the
+      // WebDriver URL command opens the link there.
+      if (!/Unknown mobile command/i.test(String(error?.message))) throw error
+      await browser.url(url)
+    }
     let buttons
     try {
       buttons = await browser.execute('mobile: alert', {action: 'getButtons'})
