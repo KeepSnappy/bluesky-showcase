@@ -1,0 +1,6 @@
+{
+  "name": "showcase-replay",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"}
+}
