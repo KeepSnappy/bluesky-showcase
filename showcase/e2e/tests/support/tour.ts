@@ -21,6 +21,7 @@ export const ids = {
   threadBack: 'postThreadBackBtn',
   threadAnchor: 'postThreadItem-by-lumenfern-studio.test',
   threadAuthor: 'postThreadAuthorLink',
+  likeButton: 'likeBtn',
   lastReply: 'postThreadItem-by-quiet-orchard.test',
   profilePosts: 'profilePostsFeed-flatlist',
   profileMedia: 'profileMediaFeed-flatlist',

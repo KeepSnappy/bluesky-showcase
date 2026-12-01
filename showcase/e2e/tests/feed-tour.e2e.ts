@@ -27,7 +27,8 @@ import {
 // tab (scroll to top + the same reload every run), profile Posts and Media by
 // a tap on their active pager tab (scroll to top, no reload), the thread by 3
 // mirrored drags. Each list's settled first-row y is logged for the run-to-run
-// check.
+// check. Journey v6 adds a like and an unlike of the thread's root post after
+// thread.top.
 const DRAG: Gesture = {from: 0.85, to: 0.15, ms: 1800}
 const DRAGS = 3
 
@@ -93,6 +94,19 @@ async function walkLists(
     ),
     first: anchor,
   })
+
+  // like, unlike: the root post's like button. Its accessibility label
+  // carries the like count ("Like (0 likes)" / "Unlike (1 like)", in the
+  // phone's language), which is the state check. The fixture root has no
+  // likes; any like at the start means a run died between like and unlike.
+  const like = anchor.getByTestId(ids.likeButton)
+  const likes = async () => Number(/\((\d+)/.exec((await like.textContent()) ?? '')?.[1] ?? NaN)
+  const before = await likes()
+  if (before !== 0) throw new Error(`root already liked at start (likes: ${before})`)
+  await like.tap()
+  await expect(like).toHaveText(/\(1\D/, {timeout: READY_MS})
+  await like.tap()
+  await expect(like).toHaveText(/\(0\D/, {timeout: READY_MS})
 
   // open-profile
   await thread.getByTestId(ids.threadAuthor).first().tap()
