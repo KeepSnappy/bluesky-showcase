@@ -31,16 +31,21 @@ port_listens() {
   lsof -nP -iTCP:"$1" -sTCP:LISTEN -t | grep -q .
 }
 
-local_preflight() {
-  local out=$1 load
+check_ci_idle() {
+  local load
   load=$(LC_ALL=C uptime | awk -F 'load averages?: ' '{split($2, fields, /[ ,]+/); print fields[1]}')
   awk -v load="$load" 'BEGIN {exit !(load ~ /^[0-9]+([.][0-9]+)?$/ && load <= 20)}' ||
     die "Expected 1-minute load at most 20, got ${load:-unknown}"
-  command -v lsof >/dev/null || die 'lsof is required to check port 8787'
-  if port_listens 8787; then die 'Port 8787 is already in use'; fi
   if [[ -e "$ci_lock" ]]; then
     lockf -kn -t 0 "$ci_lock" true || die "CI lock is held: $ci_lock"
   fi
+}
+
+local_preflight() {
+  local out=$1
+  check_ci_idle
+  command -v lsof >/dev/null || die 'lsof is required to check port 8787'
+  if port_listens 8787; then die 'Port 8787 is already in use'; fi
   [[ ! -e "$out" && ! -L "$out" ]] || die "Output already exists: $out"
   (cd "$repo" && nice -n 15 node --test --test-concurrency=2 showcase/replay/test/*.test.js)
 }
@@ -264,6 +269,7 @@ run_window() {
   fi
 
   for pass in 1 2; do
+    check_ci_idle
     pass_dir="$out/pass$pass"
     log="$out/pass$pass.recorder.log"
     if ios_sim get_app_container "$SIMULATOR_UDID" "$bundle_id" >/dev/null 2>&1; then
@@ -302,6 +308,7 @@ run_window() {
     e2e_run android "$pass_dir/extras-prepare" --tag prepare
     terminate_ios
     adb -s "$ANDROID_SERIAL" shell am force-stop "$bundle_id"
+    check_ci_idle
     control 'tag?name=extras'
     control extras --max-time 300 | jq -e '.failed == 0' >/dev/null || die "A recorder extra failed. See $log"
     stop_recorder || die "Recorder did not stop cleanly. See $log"

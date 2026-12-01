@@ -102,3 +102,21 @@ test('checks for TERMINATED and reports failure after at most three stop attempt
   assert.match(running.result.stderr, /VM NOT STOPPED/)
   assert.equal(running.calls.filter(call => call === 'stop').length, 3)
 })
+
+test('rejects a CI lock that became held after a successful check', t => {
+  const root = mkdtempSync(join(tmpdir(), 'replay-window-'))
+  t.after(() => rmSync(root, {recursive: true, force: true}))
+  const result = spawnSync('bash', ['-c', `
+    source "$1"
+    ci_lock="$2/ci.lock"
+    uptime() { printf '%s\\n' '20:00 load averages: 1.00 2.00 3.00'; }
+    lockf() { return 1; }
+    check_ci_idle
+    touch "$ci_lock"
+    check_ci_idle
+    printf '%s\\n' 'journey would continue'
+  `, 'test', windowScript, root], {encoding: 'utf8'})
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /CI lock is held/)
+  assert.doesNotMatch(result.stdout, /journey would continue/)
+})
