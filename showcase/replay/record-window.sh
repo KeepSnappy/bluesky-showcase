@@ -45,6 +45,24 @@ local_preflight() {
   (cd "$repo" && nice -n 15 node --test --test-concurrency=2 showcase/replay/test/*.test.js)
 }
 
+check_bundle_host() {
+  local bundle=$1 label=$2 recording upstream
+  recording=$(LC_ALL=C grep -aFc '127.0.0.1:8787' "$bundle") || [[ $? == 1 ]] || return 1
+  upstream=$(LC_ALL=C grep -aFc 'showcase.keepsnappy.com' "$bundle") || [[ $? == 1 ]] || return 1
+  printf '%s bundle host counts (recorder %s, VM %s)\n' "$label" "$recording" "$upstream"
+  [[ "$recording" -gt 0 && "$upstream" == 0 ]] ||
+    die "$label must bake the recorder host 127.0.0.1:8787 and contain no VM host"
+}
+
+check_recording_bundles() (
+  local tmp
+  check_bundle_host "$APP_IOS/main.jsbundle" iOS
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/showcase-recording-bundle.XXXXXXXX")
+  trap 'rm -f -- "$tmp/bundle"; rmdir -- "$tmp"' EXIT
+  unzip -p "$APP_ANDROID" assets/index.android.bundle >"$tmp/bundle"
+  check_bundle_host "$tmp/bundle" Android
+)
+
 require_head() {
   local dir=$1 expected=$2 actual
   actual=$(git -C "$dir" rev-parse --verify HEAD)
@@ -164,6 +182,7 @@ run_window() {
   : "${ANDROID_SERIAL:?Set ANDROID_SERIAL}" "${APP_IOS:?Set APP_IOS}" "${APP_ANDROID:?Set APP_ANDROID}"
   [[ -d "$SIMLOCK_IOS_DEVICE_SET" && -d "$APP_IOS" && -f "$APP_ANDROID" ]] ||
     die 'Expected an existing iOS device set, simulator .app, and Android APK'
+  check_recording_bundles
   booted=$(xcrun simctl --set "$SIMLOCK_IOS_DEVICE_SET" list devices booted -j |
     jq -r --arg udid "$SIMULATOR_UDID" '.devices[][] | select(.udid == $udid) | .udid')
   [[ "$booted" == "$SIMULATOR_UDID" ]] || die 'The leased simulator is not booted'
@@ -241,6 +260,9 @@ run_window() {
     wait "$recorder_pid"
     recorder_pid=''
     if grep -q '^RECORD ERROR ' "$log"; then die "Recorder errors. See $log"; fi
+    if [[ "$pass" == 1 ]]; then
+      node "$replay_dir/window-captures.js" coverage "$pass_dir"
+    fi
   done
   node "$replay_dir/window-captures.js" no-stale-tokens "$out/pass1" "$out/pass2"
 }
