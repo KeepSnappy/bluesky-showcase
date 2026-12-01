@@ -9,6 +9,8 @@
 # lease) on iOS, E2E_ANDROID_SERIAL on Android. e2e's openLink also answers the
 # iOS "Open in …?" prompt that a bare `simctl openurl` leaves on screen.
 #
+# SHOWCASE_RESET=0 signs in only: no sign-out, no reset.
+#
 # Usage: showcase/e2e/prepare-session.sh [ios|android]
 set -euo pipefail
 

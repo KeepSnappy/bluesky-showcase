@@ -18,26 +18,16 @@ import {
 // per session before the first run (showcase/e2e/prepare-session.sh). Nothing
 // here resets data, signs in or relaunches the app.
 
-// e2e has no step markers, so everything in a run is measured. Scroll spec v3
-// (W095): every list scrolls down with exactly 3 long flings, back to back,
-// inside its touch band (below the bar over the list, above the bottom bar),
-// then waits for idle. The list doesn't have to reach its end.
-const FLING: Gesture = {from: 0.85, to: 0.15, ms: 120}
-const DOWN_FLINGS = 3
-const UP_FLINGS = 3
-
-// Back to the top. The Home feed: a tap on the active Home tab (the app
-// scrolls to the top and reloads the feed). The pushed lists: one status-bar
-// tap on iOS, or UP_FLINGS mirrored flings (a pull to refresh at the top is
-// accepted). Decided per list in the one smoke run (SHOWCASE_TOUR_DECIDE=1),
-// then fixed for every measured run.
-type TopMethod = 'statusBar' | 'flings'
-// iOS smoke 12-01 20:00 (iPhone 17 sim): one status-bar tap didn't bring the
-// first row back on any pushed list; 3 up-flings did, so iOS uses flings too.
-const IOS_TOP = {thread: 'flings', profile: 'flings', media: 'flings'} as const
-const ANDROID_TOP = {thread: 'flings', profile: 'flings', media: 'flings'} as const
-// A point in the status bar, the top centre of the screen.
-const STATUS_BAR_Y = 20
+// e2e has no step markers, so everything in a run is measured. Scroll spec v4
+// (W095): every list scrolls with exactly 3 drags down and 3 mirrored drags
+// up, inside its touch band (below the bar over the list, above the bottom
+// bar), waiting for idle after each set. The spec's drag holds still before
+// lifting so the list doesn't coast; the pinned agent-device (0.21.22) can't
+// hold at a point, so the drag is a slow pan instead (lead 12-01): 0.85 ->
+// 0.15 of the band over 1800 ms. The first row's settled y is logged per list,
+// and must match across runs.
+const DRAG: Gesture = {from: 0.85, to: 0.15, ms: 1800}
+const DRAGS = 3
 
 /** One list of the tour, on screen, with its touch band and first row. */
 interface TourList {
@@ -130,55 +120,21 @@ async function walkLists(
   await expect(thread).toBeHidden({timeout: READY_MS})
 }
 
-function topMethods(platform: string): Record<'thread' | 'profile' | 'media', TopMethod> {
-  if (platform === 'ios') return IOS_TOP
-  if (platform === 'android') return ANDROID_TOP
-  throw new Error(`no top method for platform ${platform}`)
-}
-
-async function backToTop(screen: Screen, method: TopMethod, band: Band) {
-  if (method === 'statusBar') {
-    await screen.tapAt({x: band.x, y: STATUS_BAR_Y})
-  } else {
-    await swipes(screen, band, FLING, 'top', UP_FLINGS)
-  }
-}
-
-test('feed-tour', async ({app, screen, platform}) => {
-  const methods = topMethods(platform)
-  const decide = process.env.SHOWCASE_TOUR_DECIDE === '1'
+test('feed-tour', async ({app, screen}) => {
   await app.open()
   await assertCleanStart(screen)
 
   await walkLists(screen, async ({name, list, band, first}) => {
     // <list>.scroll
-    await swipes(screen, band, FLING, 'end', DOWN_FLINGS)
+    await swipes(screen, band, DRAG, 'end', DRAGS)
     await settle(list, name)
     // <list>.top
-    if (name === 'feed') {
-      // The reload replaces the rows: wait for the first one by condition.
-      await screen.getByTestId(ids.bottomBarHome).tap()
-      await settle(list, name)
-      await expect(first).toBeVisible({timeout: READY_MS})
-      if (decide) console.log('tour-top feed: homeTab ok')
-      return
+    await swipes(screen, band, DRAG, 'top', DRAGS)
+    const y = await settle(list, name)
+    if (!(await first.isVisible())) {
+      throw new Error(`${name}: the first row is not back at the top`)
     }
-    await backToTop(screen, methods[name], band)
-    await settle(list, name)
-    if (await first.isVisible()) {
-      if (decide) console.log(`tour-top ${name}: ${methods[name]} ok`)
-      return
-    }
-    if (decide && methods[name] === 'statusBar') {
-      console.log(`tour-top ${name}: statusBar did not bring the first row; trying flings`)
-      await backToTop(screen, 'flings', band)
-      await settle(list, name)
-      if (await first.isVisible()) {
-        console.log(`tour-top ${name}: flings ok`)
-        return
-      }
-    }
-    throw new Error(`${name}: the first row is not back at the top`)
+    console.log(`tour-top ${JSON.stringify({list: name, y})}`)
   })
 
   // open-search

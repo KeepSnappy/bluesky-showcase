@@ -39,6 +39,14 @@ async function openLink(
 }
 
 test('prepare-session', {tags: ['prepare']}, async ({device, screen}) => {
+  const feed = screen.getByTestId('followingFeedPage-feed-flatlist')
+  const signedIn = feed.getByTestId('postText').first()
+  // SHOWCASE_RESET=0: sign in only, no reset (read-only journey proofs that
+  // share one fixture server with other devices).
+  if (process.env.SHOWCASE_RESET === '0') {
+    await openLink(device, screen, SIGN_IN, signedIn)
+    return
+  }
   // The reset replaces the PDS and invalidates its login tokens, so drop the
   // session first and sign in again after it.
   await openLink(device, screen, SIGN_OUT, screen.getByTestId('signInButton'))
@@ -54,6 +62,5 @@ test('prepare-session', {tags: ['prepare']}, async ({device, screen}) => {
     throw new Error(`Showcase fixture reset failed (HTTP ${response.status})`)
   }
 
-  const feed = screen.getByTestId('followingFeedPage-feed-flatlist')
-  await openLink(device, screen, SIGN_IN, feed.getByTestId('postText').first())
+  await openLink(device, screen, SIGN_IN, signedIn)
 })
