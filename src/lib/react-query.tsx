@@ -13,6 +13,7 @@ import {
 } from '@tanstack/react-query-persist-client'
 
 import {createPersistedQueryStorage} from '#/lib/persisted-query-storage'
+import {PostShadowProvider} from '#/state/cache/post-shadow'
 import {listenNetworkConfirmed, listenNetworkLost} from '#/state/events'
 import {isQueryPersisted} from '#/state/queries/util'
 import * as env from '#/env'
@@ -215,7 +216,9 @@ function QueryProviderInner({
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={persistOptions}>
-      {children}
+      <PostShadowProvider queryClient={queryClient}>
+        {children}
+      </PostShadowProvider>
     </PersistQueryClientProvider>
   )
 }

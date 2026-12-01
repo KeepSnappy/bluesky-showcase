@@ -101,7 +101,10 @@ export function createCacheMutator({
           /*
            * Update parent data
            */
-          const shadow = dangerousGetPostShadow(parent.value.post)
+          const shadow = dangerousGetPostShadow(
+            queryClient,
+            parent.value.post.uri,
+          )
           const prevOptimisticCount = shadow?.optimisticReplyCount
           const prevReplyCount = parent.value.post.replyCount
           // prefer optimistic count, if we already have some

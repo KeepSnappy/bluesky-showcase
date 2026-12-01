@@ -1,17 +1,14 @@
-import {useEffect, useMemo, useState} from 'react'
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {type AtUriString} from '@atproto/syntax'
 import {type QueryClient} from '@tanstack/react-query'
-import {EventEmitter} from 'eventemitter3'
 
-import {batchedUpdates} from '#/lib/batchedUpdates'
-import {findAllPostsInQueryData as findAllPostsInBookmarksQueryData} from '#/state/queries/bookmarks/useBookmarksQuery'
-import {findAllPostsInQueryData as findAllPostsInExploreFeedPreviewsQueryData} from '#/state/queries/explore-feed-previews'
-import {findAllPostsInQueryData as findAllPostsInNotifsQueryData} from '#/state/queries/notifications/feed'
-import {findAllPostsInQueryData as findAllPostsInGroupedNotifsQueryData} from '#/state/queries/notifications/grouped'
-import {findAllPostsInQueryData as findAllPostsInFeedQueryData} from '#/state/queries/post-feed'
-import {findAllPostsInQueryData as findAllPostsInQuoteQueryData} from '#/state/queries/post-quotes'
-import {findAllPostsInQueryData as findAllPostsInSearchQueryData} from '#/state/queries/search-posts-v2'
-import {findAllPostsInQueryData as findAllPostsInThreadV2QueryData} from '#/state/queries/usePostThread/queryCache'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {castAsShadow, type Shadow} from './types'
@@ -34,40 +31,58 @@ export interface PostShadow {
 
 export const POST_TOMBSTONE = Symbol('PostTombstone')
 
-const emitter = new EventEmitter()
-const shadows: WeakMap<
-  app.bsky.feed.defs.PostView,
-  Partial<PostShadow>
-> = new WeakMap()
+type PostShadows = ReadonlyMap<string, Partial<PostShadow>>
+const emptyShadows: PostShadows = new Map()
+const PostShadowContext = createContext(emptyShadows)
+
+type PostShadowAccess = {
+  read: (uri: string) => Partial<PostShadow> | undefined
+  update: (uri: string, value: Partial<PostShadow>) => void
+}
+
+const shadowAccess = new WeakMap<QueryClient, PostShadowAccess>()
+
+export function PostShadowProvider({
+  queryClient,
+  children,
+}: {
+  queryClient: QueryClient
+  children: React.ReactNode
+}) {
+  const [shadows, setShadows] = useState(emptyShadows)
+  const latest = useRef(shadows)
+
+  useLayoutEffect(() => {
+    // Reply insertion reads and writes synchronously, including between commits.
+    shadowAccess.set(queryClient, {
+      read: uri => latest.current.get(uri),
+      update: (uri, value) => {
+        const next = new Map(latest.current)
+        next.set(uri, {...latest.current.get(uri), ...value})
+        latest.current = next
+        setShadows(next)
+      },
+    })
+    return () => {
+      shadowAccess.delete(queryClient)
+    }
+  }, [queryClient])
+
+  return <PostShadowContext value={shadows}>{children}</PostShadowContext>
+}
 
 /**
  * Use with caution! This function returns the raw shadow data for a post.
  * Prefer using `usePostShadow`.
  */
-export function dangerousGetPostShadow(post: app.bsky.feed.defs.PostView) {
-  return shadows.get(post)
+export function dangerousGetPostShadow(queryClient: QueryClient, uri: string) {
+  return shadowAccess.get(queryClient)?.read(uri)
 }
 
 export function usePostShadow(
   post: app.bsky.feed.defs.PostView,
 ): Shadow<app.bsky.feed.defs.PostView> | typeof POST_TOMBSTONE {
-  const [shadow, setShadow] = useState(() => shadows.get(post))
-  const [prevPost, setPrevPost] = useState(post)
-  if (post !== prevPost) {
-    setPrevPost(post)
-    setShadow(shadows.get(post))
-  }
-
-  useEffect(() => {
-    function onUpdate() {
-      setShadow(shadows.get(post))
-    }
-    emitter.addListener(post.uri, onUpdate)
-    return () => {
-      emitter.removeListener(post.uri, onUpdate)
-    }
-  }, [post, setShadow])
-
+  const shadow = useContext(PostShadowContext).get(post.uri)
   return useMemo(() => {
     if (shadow) {
       return mergeShadow(post, shadow)
@@ -173,44 +188,5 @@ export function updatePostShadow(
   uri: string,
   value: Partial<PostShadow>,
 ) {
-  const cachedPosts = findPostsInCache(queryClient, uri)
-  for (let post of cachedPosts) {
-    shadows.set(post, {...shadows.get(post), ...value})
-  }
-  batchedUpdates(() => {
-    emitter.emit(uri)
-  })
-}
-
-function* findPostsInCache(
-  queryClient: QueryClient,
-  uri: string,
-): Generator<app.bsky.feed.defs.PostView, void> {
-  for (let post of findAllPostsInFeedQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInNotifsQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInGroupedNotifsQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInThreadV2QueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInSearchQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInQuoteQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInExploreFeedPreviewsQueryData(
-    queryClient,
-    uri,
-  )) {
-    yield post
-  }
-  for (let post of findAllPostsInBookmarksQueryData(queryClient, uri)) {
-    yield post
-  }
+  shadowAccess.get(queryClient)?.update(uri, value)
 }
