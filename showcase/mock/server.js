@@ -73,6 +73,23 @@ function page(items, field, params, defaultLimit, listKey, map) {
   }
 }
 
+function timelineBound(cursor, name) {
+  if (!cursor) return
+  const match = /^(-?\d+)__(.+)$/.exec(cursor)
+  if (!match || match[2].includes('__') || !Number.isFinite(new Date(Number(match[1])).getTime())) {
+    throw invalid(`Invalid ${name} cursor`)
+  }
+  return {time: Number(match[1]), cid: match[2]}
+}
+
+function compareTimelineKeys(left, right) {
+  return left.time - right.time || (left.cid > right.cid ? 1 : left.cid < right.cid ? -1 : 0)
+}
+
+function packTimelineKey({time, cid}) {
+  return `${time}__${cid}`
+}
+
 function syntheticToken(did, refresh) {
   const typ = refresh ? 'refresh+jwt' : 'at+jwt'
   const scope = refresh ? 'com.atproto.refresh' : 'com.atproto.access'
@@ -145,7 +162,10 @@ function queryRoutes(seed) {
   const followedByReader = new Map(follows.map(follow => [follow.subject, follow.uri]))
   const sortedPosts = [...posts].sort(newestFirst)
   for (const post of sortedPosts) postsByActor.get(post.author.did).push(post)
-  const following = sortedPosts.filter(post => followedByReader.has(post.author.did))
+  const following = sortedPosts
+    .filter(post => followedByReader.has(post.author.did))
+    .map(post => ({post, time: Date.parse(post.record.createdAt), cid: post.cid}))
+    .sort((left, right) => compareTimelineKeys(right, left))
 
   function userById(id, status = 400) {
     const user = usersById.get(id)
@@ -265,8 +285,21 @@ function queryRoutes(seed) {
     ['app.bsky.unspecced.getConfig', () => ({})],
     ['chat.bsky.convo.getLog', () => ({logs: [], cursor: '0'})],
     ['app.bsky.feed.getTimeline', (params, origin) => {
-      const items = params.has('since') ? [] : following
-      return page(items, 'feed', params, 50, 'following', post => feedView(post, origin))
+      const limit = integerParam(params, 'limit', 50, 1, 100)
+      const since = params.get('since')
+      const lower = timelineBound(since, 'since')
+      const upper = timelineBound(params.get('cursor'), 'pagination')
+      const items = following.filter(item =>
+        (!lower || compareTimelineKeys(item, lower) > 0) &&
+        (!upper || compareTimelineKeys(item, upper) < 0),
+      ).slice(0, limit + 1)
+      const feed = items.slice(0, limit).map(({post}) => feedView(post, origin))
+      const cursor = items.length > limit ? packTimelineKey(items[limit - 1]) : since || undefined
+      return {
+        feed,
+        ...(cursor && {cursor}),
+        ...(feed.length > 0 && {startCursor: packTimelineKey(items[0])}),
+      }
     }],
     ['app.bsky.unspecced.getPostThreadV2', postThread],
     ['app.bsky.feed.getAuthorFeed', (params, origin) => {

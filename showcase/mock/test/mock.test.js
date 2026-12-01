@@ -199,16 +199,35 @@ for (const volume of [undefined, 400]) {
         const timeline = 'app.bsky.feed.getTimeline'
         const sizes = []
         const feed = []
+        const startCursors = []
         let cursor
         do {
           const page = await read(timeline, cursor ? {limit: 30, cursor} : {limit: 30})
-          assert(!Object.hasOwn(page, 'startCursor'))
+          const first = page.feed[0].post
+          assert.equal(page.startCursor, `${Date.parse(first.indexedAt)}__${first.cid}`)
+          startCursors.push(page.startCursor)
           sizes.push(page.feed.length)
           feed.push(...page.feed)
           cursor = page.cursor
           assert(sizes.length <= 16, 'Following must end')
         } while (cursor)
         assert.deepEqual(sizes, volume ? [...Array(16).fill(30)] : [30, 30, 20])
+        assert.deepEqual(await read(timeline, {since: startCursors[0], limit: 100}), {
+          feed: [],
+          cursor: startCursors[0],
+        })
+        const prepend = await read(timeline, {since: startCursors[1], limit: 17})
+        assert.deepEqual(prepend.feed, feed.slice(0, 17))
+        assert.equal(prepend.startCursor, startCursors[0])
+        const exhaustedPrepend = await read(timeline, {
+          since: startCursors[1], cursor: prepend.cursor, limit: 17,
+        })
+        assert.deepEqual(exhaustedPrepend.feed, feed.slice(17, 30))
+        assert.equal(exhaustedPrepend.cursor, startCursors[1])
+        assert.deepEqual(await read(timeline, {since: startCursors[1], cursor: exhaustedPrepend.cursor}), {
+          feed: [],
+          cursor: startCursors[1],
+        })
         const byRkey = ({post}) => post.uri.split('/').at(-1)
         assert.equal(new Set(feed.map(({post}) => post.uri)).size, 80 + (volume ?? 0))
         assert.equal(byRkey(feed[0]), '3lfiw5nzyq222')
