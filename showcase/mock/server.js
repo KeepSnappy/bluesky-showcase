@@ -402,7 +402,7 @@ function procedureRoutes({reader}) {
   ])
 }
 
-export function createMockServer({volume = 0, latency, publicOrigin, log = console.error} = {}) {
+export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_ORIGIN, log = console.error} = {}) {
   if (latency !== undefined && (!Number.isInteger(latency) || latency < 0 || latency > 2_147_483_647)) {
     throw new RangeError('Latency must be a nonnegative whole number of milliseconds')
   }
@@ -440,8 +440,6 @@ export function createMockServer({volume = 0, latency, publicOrigin, log = conso
       recordFailure(method, path, 400, 'Invalid Host header')
       return send(res, 400)
     }
-    const protocol = headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'
-    const origin = publicOrigin ?? (headers.host ? `${protocol}://${headers.host}` : DEFAULT_ORIGIN)
     const read = method === 'GET' || method === 'HEAD'
     if (read && path === '/__replay/version') {
       return json(res, 200, {version: VERSION, volume, posts: seed.posts.length, latencyMs, misses, rejects})
@@ -469,7 +467,7 @@ export function createMockServer({volume = 0, latency, publicOrigin, log = conso
       const procedure = method === 'POST' && procedures.get(nsid)
       if (query || procedure) {
         if (latencyMs.xrpc) await delay(latencyMs.xrpc)
-        const value = query ? query(searchParams, origin) : await procedure(req, origin)
+        const value = query ? query(searchParams, publicOrigin) : await procedure(req, publicOrigin)
         req.resume()
         if (value === undefined) return send(res, 200)
         return json(res, 200, value)

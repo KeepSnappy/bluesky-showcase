@@ -38,7 +38,7 @@ are connected.
 | `--latency MS` | 60 ms XRPC, 30 ms images | Uses the same fixed delay for XRPC and images. Pass `--latency 0` for immediate responses. |
 | `MOCK_HOST` | `127.0.0.1` | Sets the bind address. |
 | `PORT` | `8787` | Sets the HTTP port. The app's baked-in origin must use the same port. |
-| `MOCK_PUBLIC_ORIGIN` | Request host and scheme | Sets the origin for the session's DID document and image URLs if the proxy uses a different external origin. |
+| `MOCK_PUBLIC_ORIGIN` | `http://127.0.0.1:8787` | Sets the fixed origin for the session's DID document and image URLs. |
 
 ```sh
 node showcase/mock/server.js --volume 400 --latency 0
@@ -105,8 +105,9 @@ gcloud run deploy showcase-mock \
   --no-invoker-iam-check --min-instances=0
 ```
 
-Set both Showcase origins to the service URL in the **replay-cloud** app
-build and use `did:web:showcase-replay.invalid` for
+Set `MOCK_PUBLIC_ORIGIN` on the service to its public HTTPS origin. Use that
+same origin for both Showcase origins in the **replay-cloud** app build and
+use `did:web:showcase-replay.invalid` for
 `EXPO_PUBLIC_BLUESKY_PROXY_DID`. The BrowserStack prepare hook can warm a
 scaled-to-zero service with `POST /reset` before the measured journey.
 

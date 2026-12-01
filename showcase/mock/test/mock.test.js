@@ -116,6 +116,30 @@ for (const volume of [undefined, 400]) {
   })
 }
 
+test('session and timeline bytes use the configured origin regardless of request headers', async () => {
+  for (const publicOrigin of [undefined, 'https://showcase.test']) {
+    await runServer(createMockServer({latency: 0, publicOrigin}), async base => {
+      const expectedOrigin = publicOrigin ?? 'http://127.0.0.1:8787'
+      const headerSets = [
+        {host: '127.0.0.1:8795'},
+        {host: 'localhost:8795', 'x-forwarded-proto': 'https'},
+      ]
+      const [sessionA, sessionB] = await Promise.all(headerSets.map(headers =>
+        getWithHeaders(base + '/xrpc/com.atproto.server.getSession', headers),
+      ))
+      assert.equal(sessionA.status, 200)
+      assert.deepEqual(sessionA, sessionB)
+      assert.equal(JSON.parse(sessionA.raw).didDoc.service[0].serviceEndpoint, expectedOrigin)
+      const [timelineA, timelineB] = await Promise.all(headerSets.map(headers =>
+        getWithHeaders(base + '/xrpc/app.bsky.feed.getTimeline?limit=1', headers),
+      ))
+      assert.equal(timelineA.status, 200)
+      assert.deepEqual(timelineA, timelineB)
+      assert.equal(new URL(JSON.parse(timelineA.raw).feed[0].post.author.avatar).origin, expectedOrigin)
+    })
+  }
+})
+
 test('static media, reset, version, and unknown methods are observable', async () => {
   const logs = []
   await runServer(createMockServer({latency: 0, log: line => logs.push(line)}), async base => {
@@ -486,7 +510,7 @@ test('the mock uses fixed default delays and can disable them', async () => {
     })
     assert(performance.now() - start >= 55)
     const imageStart = performance.now()
-    assert.equal((await fetch(profile.avatar)).status, 200)
+    assert.equal((await fetch(base + new URL(profile.avatar).pathname)).status, 200)
     assert(performance.now() - imageStart >= 25)
   })
   await runServer(createMockServer({latency: 0}), async base => {
