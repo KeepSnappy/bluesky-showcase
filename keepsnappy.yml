@@ -5,7 +5,8 @@ app:
 repetitions: 5
 # One journey: run with `keepsnappy run --scenario feed-tour`. Reset the fixture
 # once per session first, outside the measured command:
-# showcase/e2e/prepare-session.sh ios
+# showcase/e2e/prepare-session.sh ios. Journey v6 (like/unlike) runs only with
+# SHOWCASE_LIKE=1, against the mock server.
 flows:
   runner: command
   command:

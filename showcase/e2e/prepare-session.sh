@@ -6,8 +6,8 @@
 #
 # It drives the device through the same e2e config as the journey, so it picks
 # the same device: E2E_IOS_DEVICE (plus SIMLOCK_IOS_DEVICE_SET for a Simlock
-# lease) on iOS, E2E_ANDROID_SERIAL on Android. e2e's openLink also answers the
-# iOS "Open in …?" prompt that a bare `simctl openurl` leaves on screen.
+# lease) on iOS, E2E_ANDROID_SERIAL on Android. It also accepts the iOS
+# "Open in …?" prompt that a link from outside the app raises.
 #
 # SHOWCASE_RESET=0 signs in only: no sign-out, no reset.
 #
