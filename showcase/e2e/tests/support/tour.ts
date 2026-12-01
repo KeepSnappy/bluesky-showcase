@@ -26,9 +26,6 @@ export const ids = {
   profileMedia: 'profileMediaFeed-flatlist',
   profileTabs: 'profilePager-selector-0',
   mediaTab: 'profilePager-selector-2',
-  // The full header's back button shows with the list at its top, the
-  // compact header's once it is scrolled.
-  profileBack: /^profile(Header|Compact)BackBtn$/,
   newestMediaPost: 'feedPost-3lfiw3n6si222',
   bottomBarHome: 'bottomBarHomeBtn',
   bottomBarSearch: 'bottomBarSearchBtn',

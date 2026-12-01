@@ -1,7 +1,7 @@
 // pins: the Showcase feed-tour journey, the same read-only path as
 // showcase/journeys/showcase-appium.mjs, written for e2e.
 import {expect, test} from 'e2e'
-import type {Locator, Screen} from 'e2e'
+import type {App, Locator, Screen} from 'e2e'
 
 import {
   assertCleanStart,
@@ -42,6 +42,7 @@ interface TourList {
  * returns to the Following feed through the same screens.
  */
 async function walkLists(
+  app: App,
   screen: Screen,
   scroll: (list: TourList) => Promise<void>,
 ) {
@@ -114,7 +115,9 @@ async function walkLists(
   })
 
   // back to the thread, then back-home
-  await screen.getByTestId(ids.profileBack, {visible: true}).first().tap()
+  // The profile's back button sits inside the tappable banner, which hides it
+  // from the iOS accessibility tree: go back the platform's way instead.
+  await app.back()
   await expect(media).toBeHidden({timeout: READY_MS})
   await screen.getByTestId(ids.threadBack).tap()
   await expect(thread).toBeHidden({timeout: READY_MS})
@@ -124,7 +127,7 @@ test('feed-tour', async ({app, screen}) => {
   await app.open()
   await assertCleanStart(screen)
 
-  await walkLists(screen, async ({name, list, band, first}) => {
+  await walkLists(app, screen, async ({name, list, band, first}) => {
     // <list>.scroll
     await swipes(screen, band, DRAG, 'end', DRAGS)
     await settle(list, name)
