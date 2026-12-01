@@ -1,3 +1,5 @@
+import {mkdirSync, writeFileSync} from 'node:fs'
+
 import {SevereServiceError} from 'webdriverio'
 
 import {shared} from './wdio.shared.conf.js'
@@ -43,6 +45,17 @@ export const config = {
       idleTimeout: 300,
     },
   }],
+  // WDIO_FAIL_DIR: a screenshot and the page source of every failed test (a farm device can't be
+  // looked at afterwards).
+  async afterTest(test, context, result) {
+    shared.afterTest(test, context, result)
+    const dir = process.env.WDIO_FAIL_DIR
+    if (result.passed || !dir) return
+    mkdirSync(dir, {recursive: true})
+    const name = dir + '/' + test.title.replace(/[^A-Za-z0-9.-]+/g, '_')
+    await browser.saveScreenshot(name + '.png').catch(() => {})
+    writeFileSync(name + '.xml', await browser.getPageSource().catch(error => String(error)))
+  },
   async onPrepare() {
     // The launcher only logs a failed onPrepare and goes on to open a session,
     // unless the error is a SevereServiceError.
