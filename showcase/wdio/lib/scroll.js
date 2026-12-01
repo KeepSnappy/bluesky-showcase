@@ -1,12 +1,16 @@
-import {rect, waitShown} from './find.js'
+import {ios, rect, waitShown} from './find.js'
 import {COUNTS, MIN_BAND, PRECISE, SWIPE} from './plan.js'
 
-for (const counts of Object.values(COUNTS)) {
-  for (const count of Object.values(counts)) {
-    if (!Number.isInteger(count) || count < 1) {
-      throw new Error('lib/plan.js COUNTS not filled from e2e PR #8')
+export function counts() {
+  const platform = ios() ? 'ios' : 'android'
+  for (const [list, values] of Object.entries(COUNTS[platform])) {
+    for (const [key, count] of Object.entries(values)) {
+      if (!Number.isInteger(count) || count < 1) {
+        throw new Error('lib/plan.js COUNTS.' + platform + '.' + list + '.' + key + ' is not filled')
+      }
     }
   }
+  return COUNTS[platform]
 }
 
 export async function band(listId, barId) {
@@ -46,11 +50,11 @@ export async function preciseDrags(b, count) {
 }
 
 export async function scrollCycle(list, b, toward, target) {
-  await swipes(b, toward, COUNTS[list][toward])
+  await swipes(b, toward, counts()[list][toward])
   await waitShown(target)
 }
 
 export async function approachRoot(b, target) {
-  await preciseDrags(b, COUNTS.root.drags)
+  await preciseDrags(b, counts().root.drags)
   await waitShown({...target, full: true})
 }

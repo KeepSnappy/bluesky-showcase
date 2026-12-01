@@ -1,5 +1,5 @@
-import {waitGone, waitShown} from './find.js'
-import {approachRoot, band, scrollCycle} from './scroll.js'
+import {settled, waitGone, waitShown} from './find.js'
+import {approachRoot, band, counts, scrollCycle} from './scroll.js'
 import {activate, noAlert, noDialog} from './session.js'
 
 const FEED = 'followingFeedPage-feed-flatlist'
@@ -28,6 +28,7 @@ export function defineFeedTour({farm}) {
   let mediaBand
 
   it('nav: clean start', async () => {
+    counts()
     if (!farm) await activate()
     await waitShown({id: 'HomeScreen'})
     await noAlert()
@@ -52,6 +53,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('nav: approach root post', async () => {
+    await settled(feedFirst)
     await approachRoot(feedBand, {id: ROOT, in: FEED})
   })
 

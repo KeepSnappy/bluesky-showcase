@@ -1,6 +1,6 @@
 import {setTimeout as delay} from 'node:timers/promises'
 
-import {POLL_MS, READY_MS} from './plan.js'
+import {POLL_MS, READY_MS, SETTLE} from './plan.js'
 
 const RE = /[\\()[\]*+?|^$]/
 export const ios = () => browser.isIOS
@@ -71,6 +71,21 @@ export function waitShown(sel, ms = READY_MS) {
 
 export function waitGone(sel, ms = READY_MS) {
   return waitFor(sel, ms, false)
+}
+
+// Reads the element's rect until two reads SETTLE.gapMs apart match.
+export async function settled(sel, ms = SETTLE.maxMs) {
+  const deadline = performance.now() + ms
+  let last = await rect(await waitShown(sel))
+  for (;;) {
+    await delay(SETTLE.gapMs)
+    const next = await rect(await waitShown(sel))
+    if (['x', 'y', 'width', 'height'].every(key => next[key] === last[key])) return next
+    if (performance.now() >= deadline) {
+      throw new Error(describe(sel) + ' still moving after ' + ms + ' ms')
+    }
+    last = next
+  }
 }
 
 export function describe({id, re, in: list}) {
