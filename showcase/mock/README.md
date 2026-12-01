@@ -65,11 +65,13 @@ to `127.0.0.1` and serves only `POST /reset`.
 
 ## Check requests
 
-The version endpoint reports the seed size, volume, delays, and miss count.
-Check `GET /__replay/misses` before and after a journey. An unknown route
-returns HTTP 404, increments the counter, and logs `MOCK MISS <method> <path>`.
-The endpoint includes the last 1,000 misses. `POST /reset` returns 204.
-Successful write stubs leave the seed and counters as they were.
+`GET /__replay/version` reports the seed size, volume, delays, and separate
+`misses` and `rejects` counters. An unknown route returns HTTP 404 and logs
+`MOCK MISS <method> <path>`. A failed request validation logs
+`MOCK REJECT <status> <method> <path> <reason>`.
+Check `GET /__replay/misses` before and after each journey. It combines both
+counters in `count` and lists the last 1,000 failures. A clean run adds zero
+misses and zero rejects. `POST /reset` returns 204 without clearing counters.
 
 ## Cloud Run for BrowserStack
 

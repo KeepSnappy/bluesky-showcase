@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {on, once} from 'node:events'
 import {readFileSync, readdirSync} from 'node:fs'
+import {get} from 'node:http'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline'
+import {text} from 'node:stream/consumers'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
 
@@ -26,6 +28,11 @@ async function runServer(server, check) {
   } finally {
     await new Promise(resolve => server.close(resolve))
   }
+}
+
+async function getWithHeaders(url, headers) {
+  const [response] = await once(get(url, {headers}), 'response')
+  return {status: response.statusCode, raw: await text(response)}
 }
 
 async function xrpc(base, nsid, method = 'GET', body, options = {}) {
@@ -139,6 +146,35 @@ test('static media, reset, version, and unknown methods are observable', async (
     })
     assert.equal((await fetch(base + '/reset', {method: 'POST'})).status, 204)
     assert.equal((await (await fetch(base + '/__replay/version')).json()).misses, 2)
+  })
+})
+
+test('validation rejects join misses in the request log and feed', async () => {
+  const logs = []
+  await runServer(createMockServer({latency: 0, log: line => logs.push(line)}), async base => {
+    const path = '/xrpc/app.bsky.actor.searchActorsTypeahead'
+    const rejected = await fetch(base + path + '?limit=8')
+    assert.equal(rejected.status, 400)
+    assert.deepEqual(await rejected.json(), {error: 'InvalidRequest', message: 'Missing q'})
+    assert.equal((await fetch(base + '/unknown')).status, 404)
+    const badHost = await getWithHeaders(base + '/xrpc/_health', {host: '[::1]:8787'})
+    assert.deepEqual(badHost, {status: 400, raw: ''})
+    assert.deepEqual(logs, [
+      `MOCK REJECT 400 GET ${path} Missing q`,
+      'MOCK MISS GET /unknown',
+      'MOCK REJECT 400 GET /xrpc/_health Invalid Host header',
+    ])
+    const {misses, rejects} = await (await fetch(base + '/__replay/version')).json()
+    assert.equal(misses, 1)
+    assert.equal(rejects, 2)
+    assert.deepEqual(await (await fetch(base + '/__replay/misses')).json(), {
+      count: 3,
+      items: [
+        {seq: 1, method: 'GET', path, status: 400, reason: 'Missing q'},
+        {seq: 2, method: 'GET', path: '/unknown'},
+        {seq: 3, method: 'GET', path: '/xrpc/_health', status: 400, reason: 'Invalid Host header'},
+      ],
+    })
   })
 })
 

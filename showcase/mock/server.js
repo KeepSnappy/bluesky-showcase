@@ -12,7 +12,7 @@ const AVATAR_PRESETS = ['avatar', 'avatar_thumbnail']
 const POST_IMAGE_PRESETS = ['feed_thumbnail', 'feed_fullsize']
 const HOST_PATTERN = /^[A-Za-z0-9.-]+(:[0-9]{1,5})?$/
 const MAX_BODY_BYTES = 1024 * 1024
-const MAX_RECENT_MISSES = 1_000
+const MAX_RECENT_FAILURES = 1_000
 
 function send(res, status, headers = {}, bytes = Buffer.alloc(0)) {
   const lengths = status === 204 ? {} : {'content-length': bytes.length}
@@ -406,21 +406,42 @@ export function createMockServer({volume = 0, latency, publicOrigin, log = conso
   const procedures = procedureRoutes(seed)
   const latencyMs = {xrpc: latency ?? 60, image: latency ?? 30}
   let misses = 0
-  const recentMisses = []
+  let rejects = 0
+  const recentFailures = []
 
-  async function handle(req, res) {
+  function recordFailure(method, path, status, reason) {
+    if (status === undefined) {
+      misses++
+      log(`MOCK MISS ${method} ${path}`)
+    } else {
+      rejects++
+      log(`MOCK REJECT ${status} ${method} ${path} ${reason}`)
+    }
+    recentFailures.push({seq: misses + rejects, method, path, ...(status !== undefined && {status, reason})})
+    if (recentFailures.length > MAX_RECENT_FAILURES) recentFailures.shift()
+  }
+
+  async function handle(req, res, target) {
     const {method, headers} = req
-    if (!req.url.startsWith('/') || req.url.startsWith('//')) return send(res, 400)
-    if (headers.host !== undefined && !HOST_PATTERN.test(headers.host)) return send(res, 400)
+    if (!target || target.origin !== DEFAULT_ORIGIN || !req.url.startsWith('/') || req.url.startsWith('//')) {
+      req.resume()
+      recordFailure(method, req.url.split('?', 1)[0], 400, 'Invalid request target')
+      return send(res, 400)
+    }
+    const {pathname: path, searchParams} = target
+    if (headers.host !== undefined && !HOST_PATTERN.test(headers.host)) {
+      req.resume()
+      recordFailure(method, path, 400, 'Invalid Host header')
+      return send(res, 400)
+    }
     const protocol = headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'
     const origin = publicOrigin ?? (headers.host ? `${protocol}://${headers.host}` : DEFAULT_ORIGIN)
-    const {pathname: path, searchParams} = new URL(req.url, DEFAULT_ORIGIN)
     const read = method === 'GET' || method === 'HEAD'
     if (read && path === '/__replay/version') {
-      return json(res, 200, {version: VERSION, volume, posts: seed.posts.length, latencyMs, misses})
+      return json(res, 200, {version: VERSION, volume, posts: seed.posts.length, latencyMs, misses, rejects})
     }
     if (read && path === '/__replay/misses') {
-      return json(res, 200, {count: misses, items: recentMisses})
+      return json(res, 200, {count: misses + rejects, items: recentFailures})
     }
     if (method === 'POST' && path === '/reset') {
       req.resume()
@@ -445,17 +466,18 @@ export function createMockServer({volume = 0, latency, publicOrigin, log = conso
     }
 
     req.resume()
-    recentMisses.push({seq: ++misses, method, path})
-    if (recentMisses.length > MAX_RECENT_MISSES) recentMisses.shift()
-    log(`MOCK MISS ${method} ${path}`)
+    recordFailure(method, path)
     json(res, 404, {error: 'MethodNotImplemented', message: 'Unknown Showcase mock route'})
   }
 
   return createServer((req, res) => {
     res.sendDate = false
-    handle(req, res).catch(error => {
+    const target = URL.parse(req.url, DEFAULT_ORIGIN)
+    handle(req, res, target).catch(error => {
       if (res.headersSent) return res.destroy()
       if (error instanceof XrpcError) {
+        req.resume()
+        recordFailure(req.method, target.pathname, error.status, error.message)
         return json(res, error.status, {error: error.error, message: error.message})
       }
       log(`MOCK ERROR ${req.method}: request handler failed`)
