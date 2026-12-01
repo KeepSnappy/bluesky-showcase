@@ -607,3 +607,14 @@ test('the moderation authority handle resolves to its old VM DID', async () => {
     assert.deepEqual(await response.json(), {did: 'did:plc:wlk63kq5y7pwhpxm562ghfrf'})
   })
 })
+
+test('getProfiles returns the same detailed profile as getProfile', async () => {
+  await runServer(createMockServer({latency: 0, log: () => {}}), async base => {
+    const did = 'did:plc:3yai3rotz53sb23ajmex466k'
+    const one = await (await fetch(base + '/xrpc/app.bsky.actor.getProfile?actor=' + encodeURIComponent(did))).json()
+    const many = await fetch(base + '/xrpc/app.bsky.actor.getProfiles?actors=' + encodeURIComponent(did))
+    assert.equal(many.status, 200)
+    assert.deepEqual(await many.json(), {profiles: [one]})
+    assert.equal((await fetch(base + '/xrpc/app.bsky.actor.getProfiles')).status, 400)
+  })
+})

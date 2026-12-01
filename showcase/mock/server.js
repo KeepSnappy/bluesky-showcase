@@ -204,6 +204,19 @@ function queryRoutes(seed) {
     }
   }
 
+  function detailedProfile(user, origin) {
+    return {
+      ...basicProfile(user, origin),
+      description: user.description,
+      banner: origin + imagePath('banner', user.did, landscape),
+      followersCount: Number(followedByReader.has(user.did)),
+      followsCount: user === reader ? follows.length : 0,
+      postsCount: postsByActor.get(user.did).length,
+      createdAt: user.createdAt,
+      indexedAt: user.createdAt,
+    }
+  }
+
   function postView({uri, cid, author, record}, origin, viewer = true) {
     const view = {
       uri,
@@ -288,18 +301,12 @@ function queryRoutes(seed) {
     ['com.atproto.server.getSession', (_params, origin) => sessionInfo(reader, origin, false)],
     ['app.bsky.actor.getPreferences', () => ({preferences})],
     ['app.bsky.labeler.getServices', () => ({views: []})],
-    ['app.bsky.actor.getProfile', (params, origin) => {
-      const user = userById(required(params, 'actor'))
-      return {
-        ...basicProfile(user, origin),
-        description: user.description,
-        banner: origin + imagePath('banner', user.did, landscape),
-        followersCount: Number(followedByReader.has(user.did)),
-        followsCount: user === reader ? follows.length : 0,
-        postsCount: postsByActor.get(user.did).length,
-        createdAt: user.createdAt,
-        indexedAt: user.createdAt,
-      }
+    ['app.bsky.actor.getProfile', (params, origin) => detailedProfile(userById(required(params, 'actor')), origin)],
+    // The app reads the reader's own profile this way after a like.
+    ['app.bsky.actor.getProfiles', (params, origin) => {
+      const actors = params.getAll('actors')
+      if (actors.length === 0) throw invalid('Missing actors')
+      return {profiles: actors.map(actor => detailedProfile(userById(actor), origin))}
     }],
     ['app.bsky.notification.listNotifications', () => ({notifications: []})],
     ['app.bsky.unspecced.getConfig', () => ({})],
