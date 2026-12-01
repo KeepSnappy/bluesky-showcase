@@ -113,8 +113,12 @@ async function walkLists(
     if (before !== 0) {
       throw new Error(`root already liked at start (likes: ${before})`)
     }
+    // A like adds a "likes" row under the root and the layout moves: tap
+    // only once the button's frame is stable, as for the root post.
+    await settleRect(like, 'the like button')
     await like.tap()
     await expect(like).toHaveText(/\(1\D/, {timeout: READY_MS})
+    await settleRect(like, 'the like button')
     await like.tap()
     await expect(like).toHaveText(/\(0\D/, {timeout: READY_MS})
   }
