@@ -1,3 +1,5 @@
+import {SevereServiceError} from 'webdriverio'
+
 import {shared} from './wdio.shared.conf.js'
 
 const serial = process.env.ANDROID_SERIAL
@@ -21,6 +23,7 @@ export const config = {
     'appium:newCommandTimeout': 120,
   }],
   onPrepare() {
-    if (!serial) throw new Error('Set ANDROID_SERIAL')
+    // Only a SevereServiceError stops the launcher before a session starts.
+    if (!serial) throw new SevereServiceError('Set ANDROID_SERIAL')
   },
 }

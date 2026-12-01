@@ -1,3 +1,5 @@
+import {SevereServiceError} from 'webdriverio'
+
 import {shared} from './wdio.shared.conf.js'
 
 const udid = process.env.SIMULATOR_UDID
@@ -21,6 +23,7 @@ export const config = {
     'appium:connectHardwareKeyboard': false,
   }],
   onPrepare() {
-    if (!udid) throw new Error('Set SIMULATOR_UDID')
+    // Only a SevereServiceError stops the launcher before a session starts.
+    if (!udid) throw new SevereServiceError('Set SIMULATOR_UDID')
   },
 }
