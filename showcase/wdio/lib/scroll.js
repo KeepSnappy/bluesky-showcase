@@ -25,7 +25,9 @@ async function touch(x, y1, y2, moveMs, holdMs = 0) {
     .down({button: 0})
     .move({duration: moveMs, x, y: y2})
   if (holdMs) action.pause(holdMs)
-  await action.up({button: 0}).perform()
+  // Each gesture lifts its finger itself, so no releaseActions (DELETE /actions): an older
+  // XCUITest (BrowserStack's iPhone 15 Pro, 12-01) does not have that route.
+  await action.up({button: 0}).perform(true)
 }
 
 export async function drags(b, toward, count) {

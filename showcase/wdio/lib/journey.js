@@ -21,7 +21,7 @@ async function tapAt(banner) {
   const half = BACK_BUTTON.size / 2
   await browser.action('pointer', {parameters: {pointerType: 'touch'}})
     .move({duration: 0, x: Math.round(banner.x + BACK_BUTTON.x + half), y: Math.round(banner.y + IOS_SAFE_TOP + half)})
-    .down({button: 0}).pause(100).up({button: 0}).perform()
+    .down({button: 0}).pause(100).up({button: 0}).perform(true)
 }
 
 async function click(id, list) {
