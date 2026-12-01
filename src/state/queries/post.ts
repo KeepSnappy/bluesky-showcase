@@ -12,6 +12,7 @@ import {
 import {useToggleMutationQueue} from '#/lib/hooks/useToggleMutationQueue'
 import {updatePostShadow} from '#/state/cache/post-shadow'
 import {type Shadow} from '#/state/cache/types'
+import {syncCachedPostLike} from '#/state/queries/post-cache'
 import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
 import * as userActionHistory from '#/state/userActionHistory'
 import {useAnalytics} from '#/analytics'
@@ -164,6 +165,7 @@ export function usePostLikeMutationQueue(
     updatePostShadow(queryClient, postUri, {
       likeUri: 'pending',
     })
+    syncCachedPostLike(queryClient, postUri, 'pending')
     return queueToggle(true)
   }, [queryClient, postUri, queueToggle])
 
@@ -172,6 +174,7 @@ export function usePostLikeMutationQueue(
     updatePostShadow(queryClient, postUri, {
       likeUri: undefined,
     })
+    syncCachedPostLike(queryClient, postUri, undefined)
     return queueToggle(false)
   }, [queryClient, postUri, queueToggle])
 
