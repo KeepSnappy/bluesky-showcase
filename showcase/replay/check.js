@@ -80,7 +80,9 @@ async function checkReplay(fixtures, base) {
 async function checkRaw(fixtures, dirs) {
   const captures = readCaptures(dirs)
   const publicKey = firstPublicKey(captures)
-  const comparable = captures.filter(({request, status}) => !isSessionError(request.pathname, status))
+  const eligible = captures.filter(({request, status}) => !isSessionError(request.pathname, status))
+  const capturedBodies = new Set(eligible.filter(({method}) => method !== 'HEAD').map(({key}) => key))
+  const comparable = eligible.filter(({key}) => capturedBodies.has(key))
   await withReplay(fixtures, 'off', async base => {
     for (const capture of comparable) {
       const answer = await replayRequest(base, capture.key, capture.method)

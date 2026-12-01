@@ -156,3 +156,16 @@ test('reports server errors and invalid sessions before writing fixtures', t => 
   assert.match(text, /HTTP 401.*refreshSession.*build blocked/)
   assert.match(text, /HTTP 502.*GET \/error.*build blocked/)
 })
+
+test('reports HEAD-only keys without creating GET fixtures', t => {
+  const key = 'GET /head-only anon '
+  const sources = setup(t, {extra: [{method: 'HEAD', key, status: 200, headers: {}, bytes: '', latencyMs: 1}]})
+  const {out, report, result} = sources.build('fixtures')
+  assert.equal(result.status, 0, result.stderr)
+  const {entries} = JSON.parse(readFileSync(join(out, 'index.json')))
+  assert.ok(!entries.some(entry => entry.key === key))
+  assert.match(readFileSync(report, 'utf8'), /HEAD-only keys omitted\s+- "GET \/head-only anon "/)
+  const comparison = run('check.js', 'against-raw', '--fixtures', out, ...sources.args)
+  assert.equal(comparison.status, 0, comparison.stderr)
+  assert.match(comparison.stdout, /1 omitted/)
+})

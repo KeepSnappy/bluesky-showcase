@@ -166,11 +166,12 @@ function captureErrors(captures) {
   return {flagged, fatal}
 }
 
-function writeReport(report, totals, flagged, onePass = []) {
+function writeReport(report, totals, flagged, onePass = [], headOnly = []) {
   writeFileSync(report, [
     '# Showcase replay fixture build', '', totals, '', '## Flagged HTTP responses', '',
     ...(flagged.length ? flagged : ['None.']), '', '## Keys seen in one pass', '',
-    ...(onePass.length ? onePass : ['None.']), '',
+    ...(onePass.length ? onePass : ['None.']), '', '## HEAD-only keys omitted', '',
+    ...(headOnly.length ? headOnly : ['None.']), '',
   ].join('\n'))
 }
 
@@ -205,10 +206,15 @@ function build(dirs, out, report) {
   const bodies = new Map()
   const entries = []
   const onePass = []
+  const headOnly = []
   for (const key of [...groups.keys()].sort()) {
     const {status, headers, bytes, times, passes} = groups.get(key)
+    if (bytes === null) {
+      headOnly.push(`- ${JSON.stringify(key)}`)
+      continue
+    }
     let body = null
-    if (bytes?.length) {
+    if (bytes.length) {
       const type = headers['content-type']?.split(';')[0].trim().toLowerCase()
       const extension = EXTENSIONS.get(type) ?? 'bin'
       const hash = createHash('sha256').update(bytes).digest('hex')
@@ -227,7 +233,7 @@ function build(dirs, out, report) {
   mkdirSync(join(out, 'bodies'))
   for (const [file, bytes] of bodies) writeFileSync(join(out, file), bytes)
   writeFileSync(join(out, 'index.json'), index)
-  writeReport(report, totals, flagged, onePass)
+  writeReport(report, totals, flagged, onePass, headOnly)
   console.log(totals)
 }
 
