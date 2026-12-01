@@ -6,9 +6,14 @@ function read(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 
-function titles(text) {
-  return Array.from(text.matchAll(/'([^']+)'/g), match => match[1])
-}
+// The 17 measured names of the driver journey (showcase-appium.mjs at
+// 51038abc5), frozen here so this check outlives that journey.
+const FROZEN = [
+  'feed.load', 'feed.scroll', 'feed.top', 'open-thread', 'thread.scroll',
+  'thread.top', 'open-profile', 'profile.scroll', 'profile.top', 'tab-switch',
+  'media.scroll', 'media.top', 'back-home', 'open-search', 'search.query',
+  'open-result', 'back-home-2',
+]
 
 function check(source, actual) {
   for (let i = 0; i < Math.max(STEPS.length, actual.length); i++) {
@@ -20,14 +25,11 @@ function check(source, actual) {
 }
 
 try {
-  const driver = read('../../journeys/checks/showcase-appium.test.mjs')
-  const stepNames = driver.match(/\bconst stepNames = \[([^\]]*)\]/)
-  if (!stepNames) throw new Error('Cannot find driver stepNames')
   const journey = read('../lib/journey.js')
   const tests = Array.from(journey.matchAll(/\bit\('([^']+)'/g), match => match[1])
     .filter(title => !title.startsWith('nav:'))
   if (STEPS.length !== 17) throw new Error('Expected 17 STEPS, found ' + STEPS.length)
-  check('Driver', titles(stepNames[1]))
+  check('Frozen list', FROZEN)
   check('WebdriverIO', tests)
   console.log('steps OK (' + STEPS.length + ')')
 } catch (error) {
