@@ -239,6 +239,32 @@ test('the CLI reset listener exposes only POST /reset', async () => {
   }
 })
 
+test('chat calls receive the old public proxy’s empty 404', async () => {
+  const logs = []
+  const headers = {
+    authorization: 'Bearer fixture',
+    'atproto-proxy': 'did:web:api.bsky.chat#bsky_chat',
+  }
+  for (let run = 0; run < 2; run++) {
+    await runServer(createMockServer({latency: 0, log: line => logs.push(line)}), async base => {
+      const calls = [
+        ['GET', 'getLog'],
+        ['GET', 'getLog?cursor=0'],
+        ['GET', 'getConvoAvailability?members=did%3Aplc%3Afixture'],
+        ['POST', 'sendMessage'],
+      ]
+      for (const [method, endpoint] of calls) {
+        const response = await fetch(base + '/xrpc/chat.bsky.convo.' + endpoint, {method, headers})
+        assert.equal(response.status, 404)
+        assert.equal(response.headers.get('content-type'), null)
+        assert.equal(await response.text(), '')
+      }
+      assert.equal((await (await fetch(base + '/__replay/misses')).json()).count, 0)
+    })
+  }
+  assert.deepEqual(logs, [])
+})
+
 for (const volume of [undefined, 400]) {
   test(`mapped routes validate and produce identical bytes at volume ${volume ?? 'default'}`, async () => {
     const seed = buildSeed(volume)
@@ -255,7 +281,6 @@ for (const volume of [undefined, 400]) {
         })
         const auth = {authorization: `Bearer ${login.value.accessJwt}`}
         const appview = {...auth, 'atproto-proxy': 'did:web:showcase-replay.invalid#bsky_appview'}
-        const chat = {...auth, 'atproto-proxy': 'did:web:api.bsky.chat#bsky_chat'}
         async function read(nsid, params, headers = appview) {
           const {raw, value} = await xrpc(base, nsid, 'GET', undefined, {params, headers})
           responses.push(raw)
@@ -280,19 +305,13 @@ for (const volume of [undefined, 400]) {
         assert.deepEqual(await read('app.bsky.unspecced.getConfig'), {})
         assert.deepEqual(await read('app.bsky.graph.getSuggestedFollowsByActor', {actor: profile.did}),
           {suggestions: []})
-        assert.deepEqual(await read('chat.bsky.convo.getConvoAvailability', {members: profile.did}, chat),
-          {canChat: false})
         assert.deepEqual(await read('com.atproto.identity.resolveHandle', {handle: profile.handle}), {did: profile.did})
         assert.deepEqual(await read('_health', null, {}), {version: 'showcase-mock-v1'})
 
-        const log = await read('chat.bsky.convo.getLog', null, chat)
-        assert.deepEqual(log, {logs: [], cursor: '0'})
-        assert.deepEqual(await read('chat.bsky.convo.getLog', {cursor: log.cursor}, chat), log)
         const notificationParams = {limit: 40}
         for (let index = 0; index < 3; index++) {
           assert.deepEqual(await read('app.bsky.notification.listNotifications', notificationParams),
             {notifications: []})
-          assert.deepEqual(await read('chat.bsky.convo.getLog', {cursor: log.cursor}, chat), log)
         }
 
         const timeline = 'app.bsky.feed.getTimeline'

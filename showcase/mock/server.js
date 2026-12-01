@@ -291,7 +291,6 @@ function queryRoutes(seed) {
     }],
     ['app.bsky.notification.listNotifications', () => ({notifications: []})],
     ['app.bsky.unspecced.getConfig', () => ({})],
-    ['chat.bsky.convo.getLog', () => ({logs: [], cursor: '0'})],
     ['app.bsky.feed.getTimeline', (params, origin) => {
       const limit = integerParam(params, 'limit', 50, 1, 100)
       const since = params.get('since')
@@ -325,7 +324,6 @@ function queryRoutes(seed) {
       return page(items[filter](), 'feed', params, 50, `${did}/${filter}`, post => feedView(post, origin))
     }],
     ['app.bsky.graph.getSuggestedFollowsByActor', () => ({suggestions: []})],
-    ['chat.bsky.convo.getConvoAvailability', () => ({canChat: false})],
     ['app.bsky.actor.searchActorsTypeahead', (params, origin) => {
       const query = required(params, 'q').trim().toLowerCase().replace(/\.$/, '')
       const limit = integerParam(params, 'limit', 10, 1, 100)
@@ -462,6 +460,11 @@ export function createMockServer({volume = 0, latency, publicOrigin, log = conso
     }
     if (path.startsWith('/xrpc/')) {
       const nsid = path.slice('/xrpc/'.length)
+      // The old public Caddy allowlist returned an empty 404 before chat reached the PDS.
+      if (nsid.startsWith('chat.bsky.')) {
+        req.resume()
+        return send(res, 404)
+      }
       const query = read && queries.get(nsid)
       const procedure = method === 'POST' && procedures.get(nsid)
       if (query || procedure) {

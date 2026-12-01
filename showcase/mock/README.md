@@ -17,7 +17,9 @@ Open a **replay-local** Showcase build. Both
 `EXPO_PUBLIC_SHOWCASE_PDS` and `EXPO_PUBLIC_SHOWCASE_APPVIEW` in that build
 point to `http://127.0.0.1:8787`. The chat and signed-in AppView requests
 arrive at the PDS origin with their proxy headers. Search V2 uses the
-public AppView origin directly.
+public AppView origin directly. Chat calls receive the old VM's empty
+HTTP 404 from its public route allowlist. This expected response leaves
+the miss and reject counters untouched.
 
 On the Samsung S23, connect it via USB with Android debugging enabled and
 forward the phone's loopback port to the development machine:
