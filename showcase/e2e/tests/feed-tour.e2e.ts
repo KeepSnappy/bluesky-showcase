@@ -10,6 +10,7 @@ import {
   ids,
   READY_MS,
   settle,
+  settleRect,
   swipes,
   touchBand,
 } from './support/tour.ts'
@@ -74,10 +75,14 @@ async function walkLists(
     first: feedFirst,
   })
 
-  // open-thread: the feed is back at its first row, so the way to the root
-  // post is the same every run.
+  // open-thread: the feed is back at its first row and idle, so the way to
+  // the root post is the same every run. A tap while the row still moves
+  // can miss it (the thread never opens), so the root's frame must be stable
+  // before the tap.
   const root = feed.getByTestId(ids.rootPost).first()
+  await settle(feed, 'feed')
   await feed.scrollUntilVisible(root, {direction: 'down', timeout: READY_MS})
+  await settleRect(root, 'the root post')
   await root.tap()
   const thread = screen.getByTestId(ids.thread)
   const anchor = thread.getByTestId(ids.threadAnchor)

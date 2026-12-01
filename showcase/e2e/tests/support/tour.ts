@@ -98,22 +98,26 @@ const SETTLE_POLL_MS = 200
 const SETTLE_MAX_MS = 5_000
 
 /**
- * Not a measured gesture: reads the list's first visible row frame every
- * 200 ms until two reads match, at most 5 s, then fails "<list> did not
- * settle". Returns the settled frame's top.
+ * Not a measured gesture: reads the element's frame every 200 ms until two
+ * reads match, at most 5 s, then fails "<what> did not settle". Returns the
+ * settled frame's top.
  */
-export async function settle(list: Locator, name: string): Promise<number> {
-  const row = list.getByTestId(ROW_ID, {visible: true}).first()
+export async function settleRect(element: Locator, what: string): Promise<number> {
   const deadline = Date.now() + SETTLE_MAX_MS
-  let before = JSON.stringify(await row.boundingBox())
+  let before = JSON.stringify(await element.boundingBox())
   for (;;) {
     await new Promise(resolve => setTimeout(resolve, SETTLE_POLL_MS))
-    const rect = await row.boundingBox()
+    const rect = await element.boundingBox()
     const now = JSON.stringify(rect)
     if (rect && now === before) return rect.y
-    if (Date.now() > deadline) throw new Error(`${name} did not settle`)
+    if (Date.now() > deadline) throw new Error(`${what} did not settle`)
     before = now
   }
+}
+
+/** Waits for idle: the list's first visible row stops moving (settleRect). */
+export async function settle(list: Locator, name: string): Promise<number> {
+  return settleRect(list.getByTestId(ROW_ID, {visible: true}).first(), name)
 }
 
 /** Fails the run if it does not start on a clean Following feed. */
