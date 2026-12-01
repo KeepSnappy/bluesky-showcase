@@ -1,4 +1,4 @@
-import {memo, useMemo, useState} from 'react'
+import {memo} from 'react'
 import {type Insets} from 'react-native'
 import {type RichText as RichTextAPI} from '@bsky/sdk/richtext'
 import {useLingui} from '@lingui/react/macro'
@@ -50,22 +50,9 @@ let PostMenuButton = ({
   const {t: l} = useLingui()
 
   const menuControl = useMenuControl()
-  const [hasBeenOpen, setHasBeenOpen] = useState(false)
-  const lazyMenuControl = useMemo(
-    () => ({
-      ...menuControl,
-      open(options?: Parameters<typeof menuControl.open>[0]) {
-        setHasBeenOpen(true)
-        // HACK. We need the state update to be flushed by the time
-        // menuControl.open() fires but RN doesn't expose flushSync.
-        setTimeout(() => menuControl.open(options))
-      },
-    }),
-    [menuControl, setHasBeenOpen],
-  )
   return (
     <EventStopper onKeyDown={false}>
-      <Menu.Root control={lazyMenuControl}>
+      <Menu.Root control={menuControl}>
         <Menu.Trigger label={l`Open post options menu`}>
           {({props}) => {
             return (
@@ -80,23 +67,20 @@ let PostMenuButton = ({
             )
           }}
         </Menu.Trigger>
-        {hasBeenOpen && (
-          // Lazily initialized. Once mounted, they stay mounted.
-          <PostMenuItems
-            testID={testID}
-            post={post}
-            postFeedContext={postFeedContext}
-            postReqId={postReqId}
-            record={record}
-            richText={richText}
-            timestamp={timestamp}
-            threadgateRecord={threadgateRecord}
-            onShowLess={onShowLess}
-            logContext={logContext}
-            forceGoogleTranslate={forceGoogleTranslate}
-            includeControls={includeControls}
-          />
-        )}
+        <PostMenuItems
+          testID={testID}
+          post={post}
+          postFeedContext={postFeedContext}
+          postReqId={postReqId}
+          record={record}
+          richText={richText}
+          timestamp={timestamp}
+          threadgateRecord={threadgateRecord}
+          onShowLess={onShowLess}
+          logContext={logContext}
+          forceGoogleTranslate={forceGoogleTranslate}
+          includeControls={includeControls}
+        />
       </Menu.Root>
     </EventStopper>
   )
