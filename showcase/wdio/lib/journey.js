@@ -1,4 +1,4 @@
-import {rect, settled, waitGone, waitShown} from './find.js'
+import {ios, rect, settled, waitGone, waitShown} from './find.js'
 import {approachRoot, band, recordY, scrollEnd, scrollTop} from './scroll.js'
 import {activate, noAlert, noDialog} from './session.js'
 
@@ -10,6 +10,17 @@ const SEARCH_RESULTS = 'searchPosts-top'
 const ROOT = 'feedPost-3lfiw4ubzk222'
 const PROFILE_TABS = 'profilePager-selector-0'
 const THREAD_BACK = 'postThreadBackBtn'
+
+// The iPhone 17 simulator's safe-area top and the profile back button (e2e PR #8 IOS_SAFE_TOP, BACK_BUTTON).
+const IOS_SAFE_TOP = 62
+const BACK_BUTTON = {x: 12, size: 31}
+
+async function tapAt(banner) {
+  const half = BACK_BUTTON.size / 2
+  await browser.action('pointer', {parameters: {pointerType: 'touch'}})
+    .move({duration: 0, x: Math.round(banner.x + BACK_BUTTON.x + half), y: Math.round(banner.y + IOS_SAFE_TOP + half)})
+    .down({button: 0}).pause(100).up({button: 0}).perform()
+}
 
 async function click(id, list) {
   const element = await waitShown({id, in: list})
@@ -116,8 +127,11 @@ export function defineFeedTour({farm}) {
 
   it('nav: back to thread', async () => {
     // Media is exactly back at its top (its tab tap), so the profile header is fully open: its own
-    // back button, never the compact header's (which shows only once the header collapses).
-    await click('profileHeaderBackBtn')
+    // back button, never the compact header's (which shows only once the header collapses). On iOS
+    // the tappable banner hides that button from the accessibility tree, so it is tapped at its
+    // place in the banner (31 x 31 pt at x 12, y = the safe-area top), as e2e PR #8 does.
+    if (ios()) await tapAt(await rect(await waitShown({re: 'userBanner(Image|Fallback)'})))
+    else await click('profileHeaderBackBtn')
     await waitGone({id: MEDIA})
   })
 
