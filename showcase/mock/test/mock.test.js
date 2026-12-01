@@ -408,13 +408,16 @@ for (const volume of [undefined, 400]) {
         const replyFeed = await read(authorFeed, {...unpinned, filter: 'posts_with_replies'})
         assert.deepEqual(replyFeed, posts)
         const media = await read(authorFeed, {...unpinned, filter: 'posts_with_media'})
-        const videos = await read(authorFeed, {...unpinned, filter: 'posts_with_video'})
+        const videoParams = {...unpinned, filter: 'posts_with_video'}
+        const videos = await read(authorFeed, videoParams)
         assert.deepEqual(videos, {feed: []})
+        assert.deepEqual(await read(authorFeed, {...videoParams, limit: 1}), videos)
         assert.deepEqual(requestLog, [
-          `MOCK GET ${authorFeed} filter=posts_and_author_threads`,
-          `MOCK GET ${authorFeed} filter=posts_with_replies`,
-          `MOCK GET ${authorFeed} filter=posts_with_media`,
-          `MOCK GET ${authorFeed} filter=posts_with_video`,
+          `MOCK GET ${authorFeed} filter=posts_and_author_threads limit=30`,
+          `MOCK GET ${authorFeed} filter=posts_with_replies limit=30`,
+          `MOCK GET ${authorFeed} filter=posts_with_media limit=30`,
+          `MOCK GET ${authorFeed} filter=posts_with_video limit=30`,
+          `MOCK GET ${authorFeed} filter=posts_with_video limit=1`,
         ])
         assert.equal(media.feed.length, 12)
         assert(!Object.hasOwn(media, 'cursor'))

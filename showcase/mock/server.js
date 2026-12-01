@@ -164,6 +164,7 @@ function newestFirst(left, right) {
 
 const AUTHOR_FEED = 'app.bsky.feed.getAuthorFeed'
 const DEFAULT_AUTHOR_FILTER = 'posts_with_replies'
+const DEFAULT_AUTHOR_LIMIT = 50
 
 function queryRoutes(seed) {
   const {users, reader, follows, posts, root, replies, preferences} = seed
@@ -325,7 +326,7 @@ function queryRoutes(seed) {
         posts_with_video: () => [],
       }
       if (!Object.hasOwn(items, filter)) throw invalid('Invalid author feed filter')
-      return page(items[filter](), 'feed', params, 50, `${did}/${filter}`, post => feedView(post, origin))
+      return page(items[filter](), 'feed', params, DEFAULT_AUTHOR_LIMIT, `${did}/${filter}`, post => feedView(post, origin))
     }],
     ['app.bsky.graph.getSuggestedFollowsByActor', () => ({suggestions: []})],
     ['app.bsky.actor.searchActorsTypeahead', (params, origin) => {
@@ -476,7 +477,8 @@ export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_OR
         if (value === undefined) return send(res, 200)
         if (method === 'GET' && nsid === AUTHOR_FEED) {
           const filter = searchParams.get('filter') ?? DEFAULT_AUTHOR_FILTER
-          log(`MOCK GET ${AUTHOR_FEED} filter=${filter}`)
+          const limit = Number(searchParams.get('limit') ?? DEFAULT_AUTHOR_LIMIT)
+          log(`MOCK GET ${AUTHOR_FEED} filter=${filter} limit=${limit}`)
         }
         return json(res, 200, value)
       }
