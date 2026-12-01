@@ -116,8 +116,8 @@ export function defineFeedTour({farm}) {
   })
 
   it('nav: back to thread', async () => {
-    // Media is back at its top, so the profile header is open: its own back button, never the
-    // compact header's (which shows only once the header collapses).
+    // Media is exactly back at its top (its tab tap), so the profile header is fully open: its own
+    // back button, never the compact header's (which shows only once the header collapses).
     await click('profileHeaderBackBtn')
     await waitGone({id: MEDIA})
   })

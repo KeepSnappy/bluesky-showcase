@@ -3,7 +3,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {describe, ios, rect, settled, waitShown} from './find.js'
 import {appendFileSync} from 'node:fs'
 
-import {DRAG, IDLE, MIN_BAND, PRECISE, ROOT_DRAGS, SCROLLS} from './plan.js'
+import {DRAG, IDLE, MIN_BAND, PRECISE, ROOT_DRAGS, SCROLLS, TOP_TAP} from './plan.js'
 
 const platform = () => (ios() ? 'ios' : 'android')
 
@@ -74,8 +74,12 @@ export async function scrollEnd(b, rows) {
   await idle(rows)
 }
 
+// Back to the top: a tap on the app's own control when the list has one (TOP_TAP), else
+// SCROLLS.up drags; then a settle, the first-row y and the first-row check.
 export async function scrollTop(list, b, rows, first) {
-  await drags(b, 'top', SCROLLS.up)
+  const tap = TOP_TAP[list]
+  if (tap) await (await waitShown({id: tap})).click()
+  else await drags(b, 'top', SCROLLS.up)
   await idle(rows)
   recordY(list, 'top', await rect(await waitShown(first)))
 }
