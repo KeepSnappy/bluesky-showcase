@@ -1,6 +1,6 @@
 app:
   bundle_id: com.keepsnappy.showcase
-  scheme: bluesky
+  scheme: bluesky://
   wait_for_activation: true
 repetitions: 5
 # One journey: run with `keepsnappy run --scenario feed-tour`. Reset the fixture
@@ -24,5 +24,5 @@ flows:
     - '0'
     - --strict-cache
     - --exclude-tag
-    - prepare
+    - prepare,calibrate
   e2e_report: showcase/e2e/.e2e/report.json
