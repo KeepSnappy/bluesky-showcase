@@ -5,9 +5,14 @@ and Appium. It starts on the signed-in Following feed, visits a thread and
 the author's Posts and Media tabs, then searches for the author and returns
 home. The app's KeepSnappy SDK records places from screen changes and taps.
 
-The journey is a draft while the calibrated swipe counts and root-approach
-count are pending from [Showcase e2e PR #8](https://github.com/KeepSnappy/bluesky-showcase/pull/8).
-The tour refuses to load until every count in `lib/plan.js` is a positive integer.
+Each list gets three long flings toward its end (0.85 to 0.15 of the list's
+touch band in 120 ms), a settle, then three flings back to the top, a settle,
+and a first-row check. The list does not have to reach its end. The values
+match [Showcase e2e PR #8](https://github.com/KeepSnappy/bluesky-showcase/pull/8).
+A list whose up-flings pulled to refresh during calibration gets two up-flings
+(`TOP_FLINGS`). The feed's root post is reached with a calibrated number of
+precise drags (`ROOT_DRAGS`); a tour refuses to start until its platform's
+count is set.
 
 ## Install and check
 

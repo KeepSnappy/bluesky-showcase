@@ -1,5 +1,5 @@
 import {settled, waitGone, waitShown} from './find.js'
-import {approachRoot, band, counts, scrollCycle} from './scroll.js'
+import {approachRoot, band, rootDrags, scrollEnd, scrollTop} from './scroll.js'
 import {activate, noAlert, noDialog} from './session.js'
 
 const FEED = 'followingFeedPage-feed-flatlist'
@@ -8,7 +8,6 @@ const PROFILE = 'profilePostsFeed-flatlist'
 const MEDIA = 'profileMediaFeed-flatlist'
 const SEARCH_RESULTS = 'searchPosts-top'
 const ROOT = 'feedPost-3lfiw4ubzk222'
-const OLDEST_POST = 'feedPost-3lfiw3cp4c222'
 const PROFILE_TABS = 'profilePager-selector-0'
 const THREAD_BACK = 'postThreadBackBtn'
 
@@ -22,13 +21,14 @@ export function defineFeedTour({farm}) {
   const threadFirst = {id: 'postThreadItem-by-lumenfern-studio.test', in: THREAD}
   const profileFirst = {id: ROOT, in: PROFILE}
   const mediaFirst = {id: 'feedPost-3lfiw3n6si222', in: MEDIA}
+  const rows = list => ({re: (list === THREAD ? 'postThreadItem' : 'feedPost') + '-.*', in: list})
   let feedBand
   let threadBand
   let profileBand
   let mediaBand
 
   it('nav: clean start', async () => {
-    counts()
+    rootDrags()
     if (!farm) await activate()
     await waitShown({id: 'HomeScreen'})
     await noAlert()
@@ -45,11 +45,11 @@ export function defineFeedTour({farm}) {
   })
 
   it('feed.scroll', async () => {
-    await scrollCycle('feed', feedBand, 'end', {id: OLDEST_POST, in: FEED})
+    await scrollEnd('feed', feedBand, rows(FEED))
   })
 
   it('feed.top', async () => {
-    await scrollCycle('feed', feedBand, 'top', feedFirst)
+    await scrollTop('feed', feedBand, rows(FEED), feedFirst)
   })
 
   it('nav: approach root post', async () => {
@@ -68,14 +68,11 @@ export function defineFeedTour({farm}) {
   })
 
   it('thread.scroll', async () => {
-    await scrollCycle('thread', threadBand, 'end', {
-      id: 'postThreadItem-by-quiet-orchard.test',
-      in: THREAD,
-    })
+    await scrollEnd('thread', threadBand, rows(THREAD))
   })
 
   it('thread.top', async () => {
-    await scrollCycle('thread', threadBand, 'top', threadFirst)
+    await scrollTop('thread', threadBand, rows(THREAD), threadFirst)
   })
 
   it('open-profile', async () => {
@@ -89,11 +86,11 @@ export function defineFeedTour({farm}) {
   })
 
   it('profile.scroll', async () => {
-    await scrollCycle('profile', profileBand, 'end', {id: OLDEST_POST, in: PROFILE})
+    await scrollEnd('profile', profileBand, rows(PROFILE))
   })
 
   it('profile.top', async () => {
-    await scrollCycle('profile', profileBand, 'top', profileFirst)
+    await scrollTop('profile', profileBand, rows(PROFILE), profileFirst)
   })
 
   it('tab-switch', async () => {
@@ -107,11 +104,11 @@ export function defineFeedTour({farm}) {
   })
 
   it('media.scroll', async () => {
-    await scrollCycle('media', mediaBand, 'end', {id: OLDEST_POST, in: MEDIA})
+    await scrollEnd('media', mediaBand, rows(MEDIA))
   })
 
   it('media.top', async () => {
-    await scrollCycle('media', mediaBand, 'top', mediaFirst)
+    await scrollTop('media', mediaBand, rows(MEDIA), mediaFirst)
   })
 
   it('nav: back to thread', async () => {
