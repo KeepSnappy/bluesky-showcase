@@ -1,5 +1,5 @@
-import {settled, waitGone, waitShown} from './find.js'
-import {approachRoot, band, feedTop, rootDrags, scrollEnd, scrollTop} from './scroll.js'
+import {rect, settled, waitGone, waitShown} from './find.js'
+import {approachRoot, band, recordY, rootDrags, scrollEnd, scrollTop} from './scroll.js'
 import {activate, noAlert, noDialog} from './session.js'
 
 const FEED = 'followingFeedPage-feed-flatlist'
@@ -42,6 +42,7 @@ export function defineFeedTour({farm}) {
   it('nav: feed first row', async () => {
     await waitShown(feedFirst)
     feedBand = await band(FEED, 'homeScreenFeedTabs')
+    recordY('feed', 'start', await rect(await waitShown(feedFirst)))
   })
 
   it('feed.scroll', async () => {
@@ -49,7 +50,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('feed.top', async () => {
-    await feedTop(rows(FEED), feedFirst)
+    await scrollTop('feed', feedBand, rows(FEED), feedFirst)
   })
 
   it('nav: approach root post', async () => {
@@ -65,6 +66,7 @@ export function defineFeedTour({farm}) {
   it('nav: thread anchor', async () => {
     await waitShown(threadFirst)
     threadBand = await band(THREAD, THREAD_BACK)
+    recordY('thread', 'start', await rect(await waitShown(threadFirst)))
   })
 
   it('thread.scroll', async () => {
@@ -83,6 +85,7 @@ export function defineFeedTour({farm}) {
   it('nav: profile first post', async () => {
     await waitShown(profileFirst)
     profileBand = await band(PROFILE, PROFILE_TABS)
+    recordY('profile', 'start', await rect(await waitShown(profileFirst)))
   })
 
   it('profile.scroll', async () => {
@@ -101,6 +104,7 @@ export function defineFeedTour({farm}) {
   it('nav: media first post', async () => {
     await waitShown(mediaFirst)
     mediaBand = await band(MEDIA, PROFILE_TABS)
+    recordY('media', 'start', await rect(await waitShown(mediaFirst)))
   })
 
   it('media.scroll', async () => {
@@ -112,8 +116,9 @@ export function defineFeedTour({farm}) {
   })
 
   it('nav: back to thread', async () => {
-    // The header's back button while the profile header is open, the compact one once it collapses.
-    await (await waitShown({re: 'profile(Header|Compact)BackBtn'})).click()
+    // Media is back at its top, so the profile header is open: its own back button, never the
+    // compact header's (which shows only once the header collapses).
+    await click('profileHeaderBackBtn')
     await waitGone({id: MEDIA})
   })
 

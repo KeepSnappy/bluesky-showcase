@@ -2,25 +2,19 @@ export const BUNDLE = 'com.keepsnappy.showcase'
 export const SCHEME = 'bluesky://'
 export const READY_MS = 30_000
 export const POLL_MS = 200
-// One long fling across most of the touch band, released while moving so the list coasts.
-export const FLING = {from: 0.85, to: 0.15, ms: 120}
+// Scroll spec v4 (W095 FLING-SPEC.md): one scroll is a drag without momentum, from 0.85 to 0.15 of
+// the touch band over 500 ms, a 150 ms hold, then lift. Up is the mirror.
+export const DRAG = {from: 0.85, to: 0.15, moveMs: 500, holdMs: 150}
 export const PRECISE = {from: 0.8, to: 0.2, moveMs: 600, holdMs: 150}
 export const MIN_BAND = 200
 
 export const SETTLE = {gapMs: 200, maxMs: 3000}
-// Settle after flings: the first shown row's rect equal in two reads, else "<list> did not settle".
+// Settle after the drags: the first shown row's rect equal in two reads, else "<list> did not settle".
 export const IDLE = {gapMs: 200, maxMs: 5000}
 
-// Scroll spec v3 (W095 FLING-SPEC.md): every <list>.scroll is FLINGS.down flings toward the end,
-// then a settle; no end check. Back to the top: the feed taps the active Home tab (the app scrolls
-// to the top and reloads the feed); thread, profile and media use TOP_METHOD: 'flings' is FLINGS.up
-// flings toward the top (a pull-to-refresh is accepted), 'statusBar' is one tap on the iOS status
-// bar. Then a settle and the first-row check.
-export const FLINGS = {down: 3, up: 3}
-export const TOP_METHOD = {
-  ios: {thread: 'statusBar', profile: 'statusBar', media: 'statusBar'},
-  android: {thread: 'flings', profile: 'flings', media: 'flings'},
-}
+// Every list: SCROLLS.down drags toward the end, a settle, SCROLLS.up drags back, a settle, then
+// the first-row check. The same distance each way, so the list ends where it started.
+export const SCROLLS = {down: 3, up: 3}
 // Precise drags from the top of the feed to the root post, per platform.
 // android: S23 (SM-S911B) 12-01, back to back from the top: the root post at y 997 of band 354-2055
 // after 8 drags; after 7 it was still one row below the screen.
