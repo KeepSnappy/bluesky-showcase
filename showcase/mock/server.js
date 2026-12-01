@@ -295,6 +295,8 @@ function queryRoutes(seed) {
     }],
     ['app.bsky.notification.listNotifications', () => ({notifications: []})],
     ['app.bsky.unspecced.getConfig', () => ({})],
+    // No region requires age assurance in the fixture.
+    ['app.bsky.ageassurance.getConfig', () => ({regions: []})],
     ['app.bsky.feed.getTimeline', (params, origin) => {
       const limit = integerParam(params, 'limit', 50, 1, 100)
       const since = params.get('since')
@@ -407,7 +409,7 @@ function procedureRoutes({reader}) {
   ])
 }
 
-export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_ORIGIN, log = console.error} = {}) {
+export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_ORIGIN, log = console.error, logQuery = false} = {}) {
   if (latency !== undefined && (!Number.isInteger(latency) || latency < 0 || latency > 2_147_483_647)) {
     throw new RangeError('Latency must be a nonnegative whole number of milliseconds')
   }
@@ -420,13 +422,16 @@ export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_OR
   let rejects = 0
   const recentFailures = []
 
-  function recordFailure(method, path, status, reason) {
+  // logQuery adds the query string to the log line only (the device miss loop
+  // needs the params); the miss list keeps the bare path.
+  function recordFailure(method, path, status, reason, search = '') {
+    const shown = logQuery && search ? path + search : path
     if (status === undefined) {
       misses++
-      log(`MOCK MISS ${method} ${path}`)
+      log(`MOCK MISS ${method} ${shown}`)
     } else {
       rejects++
-      log(`MOCK REJECT ${status} ${method} ${path} ${reason}`)
+      log(`MOCK REJECT ${status} ${method} ${shown} ${reason}`)
     }
     recentFailures.push({seq: misses + rejects, method, path, ...(status !== undefined && {status, reason})})
     if (recentFailures.length > MAX_RECENT_FAILURES) recentFailures.shift()
@@ -442,7 +447,7 @@ export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_OR
     const {pathname: path, searchParams} = target
     if (headers.host !== undefined && !HOST_PATTERN.test(headers.host)) {
       req.resume()
-      recordFailure(method, path, 400, 'Invalid Host header')
+      recordFailure(method, path, 400, 'Invalid Host header', target.search)
       return send(res, 400)
     }
     const read = method === 'GET' || method === 'HEAD'
@@ -485,7 +490,7 @@ export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_OR
     }
 
     req.resume()
-    recordFailure(method, path)
+    recordFailure(method, path, undefined, undefined, target.search)
     json(res, 404, {error: 'MethodNotImplemented', message: 'Unknown Showcase mock route'})
   }
 
@@ -496,7 +501,7 @@ export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_OR
       if (res.headersSent) return res.destroy()
       if (error instanceof XrpcError) {
         req.resume()
-        recordFailure(req.method, target.pathname, error.status, error.message)
+        recordFailure(req.method, target.pathname, error.status, error.message, target.search)
         return json(res, error.status, {error: error.error, message: error.message})
       }
       log(`MOCK ERROR ${req.method}: request handler failed`)
@@ -521,6 +526,7 @@ function main() {
     volume: values.volume === undefined ? undefined : Number(values.volume),
     latency: values.latency === undefined ? undefined : Number(values.latency),
     publicOrigin: process.env.MOCK_PUBLIC_ORIGIN,
+    logQuery: process.env.MOCK_LOG_QUERY === '1',
   })
   server.listen(port, host, () => {
     console.log(`showcase-mock listening on http://${host}:${server.address().port}`)

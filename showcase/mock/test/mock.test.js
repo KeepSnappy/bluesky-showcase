@@ -564,3 +564,32 @@ test('the mock uses fixed default delays and can disable them', async () => {
     assert.deepEqual(latencyMs, {xrpc: 0, image: 0})
   })
 })
+
+test('logQuery adds the query string to miss and reject log lines only', async () => {
+  const logs = []
+  await runServer(createMockServer({latency: 0, log: line => logs.push(line), logQuery: true}), async base => {
+    const typeahead = '/xrpc/app.bsky.actor.searchActorsTypeahead'
+    assert.equal((await fetch(base + '/xrpc/com.atproto.repo.getRecord?repo=a&collection=b&rkey=c')).status, 404)
+    assert.equal((await fetch(base + typeahead + '?limit=8')).status, 400)
+    assert.deepEqual(logs, [
+      'MOCK MISS GET /xrpc/com.atproto.repo.getRecord?repo=a&collection=b&rkey=c',
+      `MOCK REJECT 400 GET ${typeahead}?limit=8 Missing q`,
+    ])
+    assert.deepEqual(await (await fetch(base + '/__replay/misses')).json(), {
+      count: 2,
+      items: [
+        {seq: 1, method: 'GET', path: '/xrpc/com.atproto.repo.getRecord'},
+        {seq: 2, method: 'GET', path: typeahead, status: 400, reason: 'Missing q'},
+      ],
+    })
+  })
+})
+
+test('age assurance config has no region that requires it', async () => {
+  await runServer(createMockServer({latency: 0, log: () => {}}), async base => {
+    const response = await fetch(base + '/xrpc/app.bsky.ageassurance.getConfig')
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), {regions: []})
+    assert.equal((await (await fetch(base + '/__replay/version')).json()).misses, 0)
+  })
+})
