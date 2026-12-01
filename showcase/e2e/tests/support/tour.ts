@@ -26,6 +26,8 @@ export const ids = {
   profileMedia: 'profileMediaFeed-flatlist',
   profileTabs: 'profilePager-selector-0',
   mediaTab: 'profilePager-selector-2',
+  profileBack: 'profileHeaderBackBtn',
+  profileBanner: 'userBannerImage',
   newestMediaPost: 'feedPost-3lfiw3n6si222',
   bottomBarHome: 'bottomBarHomeBtn',
   bottomBarSearch: 'bottomBarSearchBtn',

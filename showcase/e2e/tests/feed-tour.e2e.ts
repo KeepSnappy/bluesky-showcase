@@ -1,7 +1,7 @@
 // pins: the Showcase feed-tour journey, the same read-only path as
 // showcase/journeys/showcase-appium.mjs, written for e2e.
 import {expect, test} from 'e2e'
-import type {App, Locator, Screen} from 'e2e'
+import type {Locator, Screen} from 'e2e'
 
 import {
   assertCleanStart,
@@ -18,16 +18,25 @@ import {
 // per session before the first run (showcase/e2e/prepare-session.sh). Nothing
 // here resets data, signs in or relaunches the app.
 
-// e2e has no step markers, so everything in a run is measured. Scroll spec v4
-// (W095): every list scrolls with exactly 3 drags down and 3 mirrored drags
-// up, inside its touch band (below the bar over the list, above the bottom
-// bar), waiting for idle after each set. The spec's drag holds still before
-// lifting so the list doesn't coast; the pinned agent-device (0.21.22) can't
-// hold at a point, so the drag is a slow pan instead (lead 12-01): 0.85 ->
-// 0.15 of the band over 1800 ms. The first row's settled y is logged per list,
-// and must match across runs.
+// e2e has no step markers, so everything in a run is measured. Scroll spec v5
+// (W095). Down: every list gets exactly 3 drags inside its touch band (below
+// the bar over the list, above the bottom bar), then waits for idle. The
+// spec's drag holds still before lifting; the pinned agent-device (0.21.22)
+// can't hold at a point, so the drag is a slow pan: 0.85 -> 0.15 of the band
+// over 1800 ms. Back to the top, exactly: the feed by a tap on the active Home
+// tab (scroll to top + the same reload every run), profile Posts and Media by
+// a tap on their active pager tab (scroll to top, no reload), the thread by 3
+// mirrored drags. Each list's settled first-row y is logged for the run-to-run
+// check.
 const DRAG: Gesture = {from: 0.85, to: 0.15, ms: 1800}
 const DRAGS = 3
+
+// The profile header's back button (31 x 31 pt at x 12, y = the safe-area top,
+// inside the banner) is hidden from the iOS accessibility tree by the tappable
+// banner around it, so on iOS it is tapped at that point. The safe-area top of
+// the iPhone 17 simulator.
+const IOS_SAFE_TOP = 62
+const BACK_BUTTON = {x: 12, size: 31}
 
 /** One list of the tour, on screen, with its touch band and first row. */
 interface TourList {
@@ -42,7 +51,7 @@ interface TourList {
  * returns to the Following feed through the same screens.
  */
 async function walkLists(
-  app: App,
+  platform: string,
   screen: Screen,
   scroll: (list: TourList) => Promise<void>,
 ) {
@@ -115,29 +124,51 @@ async function walkLists(
   })
 
   // back to the thread, then back-home
-  // The profile's back button sits inside the tappable banner, which hides it
-  // from the iOS accessibility tree: go back the platform's way instead.
-  await app.back()
+  // Back from the profile, its header fully expanded after the Media top.
+  if (platform === 'ios') {
+    const banner = await screen.getByTestId(ids.profileBanner).boundingBox()
+    if (!banner) throw new Error('the profile banner has no frame')
+    const half = BACK_BUTTON.size / 2
+    await screen.tapAt({
+      x: banner.x + BACK_BUTTON.x + half,
+      y: banner.y + IOS_SAFE_TOP + half,
+    })
+  } else {
+    await screen.getByTestId(ids.profileBack).tap()
+  }
   await expect(media).toBeHidden({timeout: READY_MS})
   await screen.getByTestId(ids.threadBack).tap()
   await expect(thread).toBeHidden({timeout: READY_MS})
 }
 
-test('feed-tour', async ({app, screen}) => {
+test('feed-tour', async ({app, screen, platform}) => {
   await app.open()
   await assertCleanStart(screen)
 
-  await walkLists(app, screen, async ({name, list, band, first}) => {
+  await walkLists(platform, screen, async ({name, list, band, first}) => {
+    const start = (await first.boundingBox())?.y
     // <list>.scroll
     await swipes(screen, band, DRAG, 'end', DRAGS)
     await settle(list, name)
     // <list>.top
-    await swipes(screen, band, DRAG, 'top', DRAGS)
-    const y = await settle(list, name)
-    if (!(await first.isVisible())) {
+    if (name === 'feed') {
+      await screen.getByTestId(ids.bottomBarHome).tap()
+    } else if (name === 'profile') {
+      await screen.getByTestId(ids.profileTabs).tap()
+    } else if (name === 'media') {
+      await screen.getByTestId(ids.mediaTab).tap()
+    } else {
+      await swipes(screen, band, DRAG, 'top', DRAGS)
+    }
+    await settle(list, name)
+    if (name === 'feed') {
+      // The feed reloads after the Home tab tap: wait for its first row.
+      await expect(first).toBeVisible({timeout: READY_MS})
+    } else if (!(await first.isVisible())) {
       throw new Error(`${name}: the first row is not back at the top`)
     }
-    console.log(`tour-top ${JSON.stringify({list: name, y})}`)
+    const y = (await first.boundingBox())?.y
+    console.log(`tour-top ${JSON.stringify({list: name, start, y})}`)
   })
 
   // open-search
