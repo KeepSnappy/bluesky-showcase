@@ -162,6 +162,9 @@ function newestFirst(left, right) {
   return left.rkey < right.rkey ? 1 : left.rkey > right.rkey ? -1 : 0
 }
 
+const AUTHOR_FEED = 'app.bsky.feed.getAuthorFeed'
+const DEFAULT_AUTHOR_FILTER = 'posts_with_replies'
+
 function queryRoutes(seed) {
   const {users, reader, follows, posts, root, replies, preferences} = seed
   const usersById = new Map(users.flatMap(user => [[user.handle, user], [user.did, user]]))
@@ -309,15 +312,16 @@ function queryRoutes(seed) {
       }
     }],
     ['app.bsky.unspecced.getPostThreadV2', postThread],
-    ['app.bsky.feed.getAuthorFeed', (params, origin) => {
+    [AUTHOR_FEED, (params, origin) => {
       const {did} = userById(required(params, 'actor'))
-      const filter = params.get('filter') ?? 'posts_with_replies'
+      const filter = params.get('filter') ?? DEFAULT_AUTHOR_FILTER
       const posts = postsByActor.get(did)
       const items = {
         posts_with_replies: () => posts,
         posts_no_replies: () => posts.filter(post => !post.record.reply),
         posts_and_author_threads: () => posts.filter(post => !post.record.reply),
         posts_with_media: () => posts.filter(post => post.record.embed),
+        // The Showcase seed has image embeds only.
         posts_with_video: () => [],
       }
       if (!Object.hasOwn(items, filter)) throw invalid('Invalid author feed filter')
@@ -470,6 +474,10 @@ export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_OR
         const value = query ? query(searchParams, publicOrigin) : await procedure(req, publicOrigin)
         req.resume()
         if (value === undefined) return send(res, 200)
+        if (method === 'GET' && nsid === AUTHOR_FEED) {
+          const filter = searchParams.get('filter') ?? DEFAULT_AUTHOR_FILTER
+          log(`MOCK GET ${AUTHOR_FEED} filter=${filter}`)
+        }
         return json(res, 200, value)
       }
     }

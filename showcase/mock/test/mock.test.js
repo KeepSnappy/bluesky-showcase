@@ -296,7 +296,8 @@ for (const volume of [undefined, 400]) {
     const options = {volume, latency: 0, publicOrigin: 'https://showcase.test'}
     const runs = []
     for (let run = 0; run < 2; run++) {
-      await runServer(createMockServer(options), async base => {
+      const requestLog = []
+      await runServer(createMockServer({...options, log: line => requestLog.push(line)}), async base => {
         const responses = []
         const login = await xrpc(base, 'com.atproto.server.createSession', 'POST', {
           identifier: reader.handle,
@@ -403,7 +404,18 @@ for (const volume of [undefined, 400]) {
         assert.equal(posts.feed.length, 20)
         assert.equal(posts.feed[0].post.uri, root.uri)
         assert(!Object.hasOwn(posts, 'cursor'))
-        const media = await read(authorFeed, {...authorParams, filter: 'posts_with_media', includePins: false})
+        const unpinned = {...authorParams, includePins: false}
+        const replyFeed = await read(authorFeed, {...unpinned, filter: 'posts_with_replies'})
+        assert.deepEqual(replyFeed, posts)
+        const media = await read(authorFeed, {...unpinned, filter: 'posts_with_media'})
+        const videos = await read(authorFeed, {...unpinned, filter: 'posts_with_video'})
+        assert.deepEqual(videos, {feed: []})
+        assert.deepEqual(requestLog, [
+          `MOCK GET ${authorFeed} filter=posts_and_author_threads`,
+          `MOCK GET ${authorFeed} filter=posts_with_replies`,
+          `MOCK GET ${authorFeed} filter=posts_with_media`,
+          `MOCK GET ${authorFeed} filter=posts_with_video`,
+        ])
         assert.equal(media.feed.length, 12)
         assert(!Object.hasOwn(media, 'cursor'))
         assert.equal(byRkey(media.feed[0]), '3lfiw3n6si222')
