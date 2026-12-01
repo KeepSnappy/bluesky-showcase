@@ -45,26 +45,21 @@ local_preflight() {
   (cd "$repo" && nice -n 15 node --test --test-concurrency=2 showcase/replay/test/*.test.js)
 }
 
-# PR #8 has shared down-flings and separate per-platform up-flings.
-# A zero in either count selects calibration for that platform.
-journey_for() {
-  node --input-type=module - "$e2e_dir/tests/feed-tour.e2e.ts" "$1" <<'JS'
-import {readFileSync} from 'node:fs'
-
-const [, , file, platform] = process.argv
-const text = readFileSync(file, 'utf8')
-function counts(name, fields) {
-  const block = new RegExp(`^const ${name} = \\{([^}]+)\\}`, 'm').exec(text)?.[1] ?? ''
-  return fields.map(field => {
-    const value = new RegExp(`\\b${field}\\s*:\\s*(\\d+)\\s*(?:,|$)`).exec(block)?.[1]
-    if (value === undefined) throw new Error(`Missing ${name}.${field} in ${file}`)
-    return Number(value)
-  })
+require_head() {
+  local dir=$1 expected=$2 actual
+  actual=$(git -C "$dir" rev-parse --verify HEAD)
+  [[ "$actual" == "$expected" ]] || die "$dir HEAD is $actual, expected $expected"
+  git -C "$dir" diff --quiet HEAD -- || die "Tracked files differ from HEAD in $dir"
 }
-const swipes = [...counts('FLINGS', ['end', 'top']),
-  ...counts(platform.toUpperCase() + '_TOP_FLINGS', ['feed', 'thread', 'profile', 'media'])]
-console.log(swipes.includes(0) ? 'calibrate' : 'feed-tour')
-JS
+
+journey_preflight() {
+  require_head "$showcase/wt-e2e" "$1"
+  require_head "$showcase/wt-wdio" "$2"
+  [[ -x "$e2e_dir/node_modules/.bin/e2e" && -x "$wdio_dir/node_modules/.bin/wdio" ]] ||
+    die 'The PR #8 and #9 journey checkouts must have their tools installed'
+  [[ -f "$wdio_dir/wdio.ios.conf.js" && -f "$wdio_dir/wdio.android.conf.js" ]] ||
+    die 'Expected both local WDIO configs'
+  node "$replay_dir/e2e-journey.js" "$showcase/wt-e2e" --check-only
 }
 
 e2e_run() {
@@ -75,18 +70,13 @@ e2e_run() {
 }
 
 e2e_journey() {
-  local target=$1 name=$2 output=$3
-  if [[ "$name" == calibrate ]]; then
-    e2e_run "$target" "$output" --tag calibrate
-  else
-    e2e_run "$target" "$output" --strict-cache --exclude-tag prepare,calibrate
-  fi
+  nice -n 15 node "$replay_dir/e2e-journey.js" "$showcase/wt-e2e" "$1" "$2"
 }
 
 wdio_run() {
-  local spec=$1 output=$2
+  local target=$1 spec=$2 output=$3
   (cd "$wdio_dir" && WDIO_SPEC="$spec" WDIO_STEPS_OUT="$output" nice -n 15 \
-    node_modules/.bin/wdio run wdio.ios.conf.js)
+    node_modules/.bin/wdio run "wdio.$target.conf.js")
 }
 
 control() {
@@ -143,22 +133,16 @@ cleanup() {
 }
 
 run_window() {
-  local out=$1 ios_journey android_journey pass pass_dir log booted e2e_head wdio_head
-  local go=${2:-}
+  local out=$1 go=${2:-} e2e_head=$3 wdio_head=$4 pass pass_dir log booted
   require_go "$go"
   # The EXIT trap also runs after this function returns.
   recorder_pid='' tunnel_pid='' vm_start_attempted=no
+  journey_preflight "$e2e_head" "$wdio_head"
   local_preflight "$out"
   : "${SIMULATOR_UDID:?Set SIMULATOR_UDID}" "${SIMLOCK_IOS_DEVICE_SET:?Set SIMLOCK_IOS_DEVICE_SET}"
   : "${ANDROID_SERIAL:?Set ANDROID_SERIAL}" "${APP_IOS:?Set APP_IOS}" "${APP_ANDROID:?Set APP_ANDROID}"
   [[ -d "$SIMLOCK_IOS_DEVICE_SET" && -d "$APP_IOS" && -f "$APP_ANDROID" ]] ||
     die 'Expected an existing iOS device set, simulator .app, and Android APK'
-  [[ -x "$e2e_dir/node_modules/.bin/e2e" && -x "$wdio_dir/node_modules/.bin/wdio" ]] ||
-    die 'The PR #8 and #9 journey checkouts must have their tools installed'
-  ios_journey=$(journey_for ios)
-  android_journey=$(journey_for android)
-  e2e_head=$(git -C "$e2e_dir" rev-parse --verify HEAD)
-  wdio_head=$(git -C "$wdio_dir" rev-parse --verify HEAD)
   booted=$(xcrun simctl --set "$SIMLOCK_IOS_DEVICE_SET" list devices booted -j |
     jq -r --arg udid "$SIMULATOR_UDID" '.devices[][] | select(.udid == $udid) | .udid')
   [[ "$booted" == "$SIMULATOR_UDID" ]] || die 'The leased simulator is not booted'
@@ -213,15 +197,15 @@ run_window() {
     control 'tag?name=ios-prepare'
     e2e_run ios "$pass_dir/ios-prepare" --tag prepare
     control 'tag?name=ios-e2e'
-    e2e_journey ios "$ios_journey" "$pass_dir/ios-e2e"
+    e2e_journey ios "$pass_dir/ios-e2e"
     control 'tag?name=ios-wdio'
-    wdio_run ./specs/prepare-session.e2e.js "$pass_dir/ios-wdio-prepare.jsonl"
-    wdio_run ./specs/feed-tour.e2e.js "$pass_dir/ios-wdio.jsonl"
+    wdio_run ios ./specs/prepare-session.e2e.js "$pass_dir/ios-wdio-prepare.jsonl"
+    wdio_run ios ./specs/feed-tour.e2e.js "$pass_dir/ios-wdio.jsonl"
 
     control 'tag?name=android-prepare'
     e2e_run android "$pass_dir/android-prepare" --tag prepare
     control 'tag?name=android-e2e'
-    e2e_journey android "$android_journey" "$pass_dir/android-e2e"
+    e2e_journey android "$pass_dir/android-e2e"
 
     control 'tag?name=extras'
     control extras --max-time 300 | jq -e '.failed == 0' >/dev/null || die "A recorder extra failed. See $log"
@@ -233,38 +217,42 @@ run_window() {
 }
 
 main() {
-  local check_only=no out parent go=''
-  if [[ "${1:-}" == --check-only ]]; then
-    check_only=yes
-    shift
+  local check_only=no out parent go='' e2e_head='' wdio_head=''
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --check-only) check_only=yes; shift ;;
+      --go) require_go "${2:-}"; go=$2; shift 2 ;;
+      --e2e-head) e2e_head=${2:?Missing --e2e-head SHA}; shift 2 ;;
+      --wdio-head) wdio_head=${2:?Missing --wdio-head SHA}; shift 2 ;;
+      --*) die "Unknown option: $1" ;;
+      *) break ;;
+    esac
+  done
+  if [[ "$check_only" == no ]]; then require_go "$go"; fi
+  [[ "$e2e_head" =~ ^[0-9a-f]{40}$ && "$wdio_head" =~ ^[0-9a-f]{40}$ ]] ||
+    die 'Pass full commit SHAs with --e2e-head and --wdio-head'
+  if [[ "$check_only" == yes && $# == 0 ]]; then
+    set -- "${TMPDIR:-/tmp}/keepsnappy-replay-check-$$"
   fi
-  if [[ "$check_only" == no ]]; then
-    if [[ "${1:-}" == --go ]]; then
-      go=${2:-}
-      require_go "$go"
-      shift 2
-    else
-      require_go ''
-    fi
-  fi
-  [[ $# == 1 ]] || die "Usage: $0 [--check-only | --go <lead-token>] <outDir>"
+  [[ $# == 1 ]] || die "Usage: $0 [--check-only | --go <lead-token>] --e2e-head <sha> --wdio-head <sha> <outDir>"
   [[ -n "$1" && "${1%/}" != '' ]] || die 'Expected a new output directory'
   out=${1%/}
   if [[ "$out" != /* ]]; then out="$PWD/$out"; fi
-  if [[ "$check_only" == yes ]]; then
-    local_preflight "$out"
-    printf '%s\n' 'Recording local preflight passed'
-    return
-  fi
   parent=$(cd "$(dirname "$out")" && pwd -P) || die 'Output parent must exist'
   out="$parent/$(basename "$out")"
   if git -C "$parent" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     die 'Put the private capture outside Git checkouts'
   fi
+  if [[ "$check_only" == yes ]]; then
+    journey_preflight "$e2e_head" "$wdio_head"
+    local_preflight "$out"
+    printf 'Recording local preflight passed (e2e %s, wdio %s)\n' "$e2e_head" "$wdio_head"
+    return
+  fi
   # The positional parameters belong to the child shell.
   # shellcheck disable=SC2016
-  exec lockf -k -t 0 "$fixture_lock" bash -c 'source "$1"; run_window "$2" "$3"' \
-    bash "$replay_dir/record-window.sh" "$out" "$go"
+  exec lockf -k -t 0 "$fixture_lock" bash -c 'source "$1"; run_window "$2" "$3" "$4" "$5"' \
+    bash "$replay_dir/record-window.sh" "$out" "$go" "$e2e_head" "$wdio_head"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

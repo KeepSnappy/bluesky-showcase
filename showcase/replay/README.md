@@ -109,7 +109,7 @@ operator sets `REPLAY_PUBLIC_ORIGIN`.
 ## Recording and fixture checks
 
 The Showcase lead approves and schedules one VM window. Use the lead's
-PR #8 and #9 checkout heads, running Appium, a leased iOS simulator and a
+full PR #8 and #9 checkout SHAs as `E2E_HEAD` and `WDIO_HEAD`. Use running Appium, a leased iOS simulator and a
 leased Android emulator or the approved S23. Set `SIMULATOR_UDID`,
 `SIMLOCK_IOS_DEVICE_SET`, `ANDROID_SERIAL`, `APP_IOS`, and `APP_ANDROID`.
 Set `APPIUM_PORT` when it differs from 4767. Use the base replay-local builds.
@@ -117,14 +117,17 @@ Latest and People search coverage comes from the recorder's derived extras.
 
 ```sh
 out="/Volumes/FleetData/showcase/replay-rec/$(date +%Y%m%d-%H%M)"
-bash showcase/replay/record-window.sh --check-only "$out"
-# Run the window command only after the lead's GO.
-bash showcase/replay/record-window.sh "$out"
+bash showcase/replay/record-window.sh --check-only \
+  --e2e-head "$E2E_HEAD" --wdio-head "$WDIO_HEAD" "$out"
+# Set GO_TOKEN to the exact W095-REPLAY-GO-<yyyymmdd-hhmm> on the lead's GO line.
+bash showcase/replay/record-window.sh --go "$GO_TOKEN" \
+  --e2e-head "$E2E_HEAD" --wdio-head "$WDIO_HEAD" "$out"
 ```
 
 Pick a new output directory with an existing parent outside Git.
 `--check-only` runs the unit tests and checks load, port 8787, the CI lock and
-whether the output exists. It exits before the VM or device steps. The full
+the checkout heads, the e2e journey command, the local WDIO configs and the
+output path. It exits before the VM or device steps. The full
 window holds the fixture lock, records two passes and stops the VM on exit.
 If a pass fails, keep the output for diagnosis and wait for the lead's GO
 before rerunning. The output is private and can contain VM session tokens.
