@@ -25,15 +25,16 @@ export const TOP_TAP = {
 // The root approach drags one precise stroke at a time until the root post is whole in the band.
 export const ROOT_MAX_DRAGS = 15
 
-export const STEPS = [
+// SHOWCASE_LIKE=1: journey v6, with like and unlike after thread.top (lib/like.js).
+export const LIKE = process.env.SHOWCASE_LIKE === '1'
+
+export const STEPS_V5 = [
   'feed.load',
   'feed.scroll',
   'feed.top',
   'open-thread',
   'thread.scroll',
   'thread.top',
-  'like',
-  'unlike',
   'open-profile',
   'profile.scroll',
   'profile.top',
@@ -46,3 +47,11 @@ export const STEPS = [
   'open-result',
   'back-home-2',
 ]
+
+export const STEPS_V6 = [
+  ...STEPS_V5.slice(0, STEPS_V5.indexOf('thread.top') + 1),
+  'like',
+  'unlike',
+  ...STEPS_V5.slice(STEPS_V5.indexOf('thread.top') + 1),
+]
+export const STEPS = LIKE ? STEPS_V6 : STEPS_V5

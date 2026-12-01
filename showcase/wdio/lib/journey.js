@@ -1,8 +1,7 @@
-import {setTimeout as delay} from 'node:timers/promises'
-
 import {ios, rect, settled, waitGone, waitShown} from './find.js'
-import {POLL_MS, READY_MS} from './plan.js'
+import {LIKE} from './plan.js'
 import {approachRoot, band, recordY, scrollEnd, scrollTop} from './scroll.js'
+import {defineLike} from './like.js'
 import {activate, noAlert, noDialog} from './session.js'
 
 const FEED = 'followingFeedPage-feed-flatlist'
@@ -23,34 +22,6 @@ async function tapAt(banner) {
   await browser.action('pointer', {parameters: {pointerType: 'touch'}})
     .move({duration: 0, x: Math.round(banner.x + BACK_BUTTON.x + half), y: Math.round(banner.y + IOS_SAFE_TOP + half)})
     .down({button: 0}).pause(100).up({button: 0}).perform()
-}
-
-const LIKED = /^(Unlike|Nie lubię) \(/
-const NOT_LIKED = /^(Like|Polub) \(/
-
-function liked(label) {
-  if (LIKED.test(label)) return true
-  if (NOT_LIKED.test(label)) return false
-  throw new Error('like button label in an unknown language: ' + label)
-}
-
-function likeCount(label) {
-  return Number((label.match(/\((\d+)/) ?? [])[1] ?? NaN)
-}
-
-async function likeLabel(el) {
-  return String(await el.getAttribute(ios() ? 'label' : 'content-desc'))
-}
-
-async function waitLabel(sel, ok, what) {
-  const deadline = performance.now() + READY_MS
-  let label
-  do {
-    label = await likeLabel(await waitShown(sel)).catch(() => '')
-    if (label && ok(label)) return
-    await delay(POLL_MS)
-  } while (performance.now() < deadline)
-  throw new Error('like button not ' + what + ' within ' + READY_MS + ' ms (label: ' + label + ')')
 }
 
 async function click(id, list) {
@@ -118,27 +89,7 @@ export function defineFeedTour({farm}) {
     await scrollTop('thread', threadBand, rows(THREAD), threadFirst)
   })
 
-  // like / unlike (journey v6): the like button in the thread's root post row. Its label is the
-  // only state it exposes ("Like (n likes)" / "Unlike (n likes)", localized on the device).
-  const likeBtn = {id: 'likeBtn', in: 'postThreadItem-by-lumenfern-studio.test'}
-  let startLabel
-  let startCount
-
-  it('nav: root not liked', async () => {
-    startLabel = await likeLabel(await waitShown(likeBtn))
-    if (liked(startLabel)) throw new Error('root already liked at start (' + startLabel + ')')
-    startCount = likeCount(startLabel)
-  })
-
-  it('like', async () => {
-    await (await waitShown(likeBtn)).click()
-    await waitLabel(likeBtn, label => liked(label) && likeCount(label) === startCount + 1, 'liked')
-  })
-
-  it('unlike', async () => {
-    await (await waitShown(likeBtn)).click()
-    await waitLabel(likeBtn, label => label === startLabel, 'back to "' + startLabel + '"')
-  })
+  if (LIKE) defineLike()
 
   it('open-profile', async () => {
     await click('postThreadAuthorLink', THREAD)
