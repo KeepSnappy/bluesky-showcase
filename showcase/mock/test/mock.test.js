@@ -569,27 +569,41 @@ test('logQuery adds the query string to miss and reject log lines only', async (
   const logs = []
   await runServer(createMockServer({latency: 0, log: line => logs.push(line), logQuery: true}), async base => {
     const typeahead = '/xrpc/app.bsky.actor.searchActorsTypeahead'
-    assert.equal((await fetch(base + '/xrpc/com.atproto.repo.getRecord?repo=a&collection=b&rkey=c')).status, 404)
+    assert.equal((await fetch(base + '/xrpc/com.example.unknownRoute?repo=a&rkey=c')).status, 404)
     assert.equal((await fetch(base + typeahead + '?limit=8')).status, 400)
     assert.deepEqual(logs, [
-      'MOCK MISS GET /xrpc/com.atproto.repo.getRecord?repo=a&collection=b&rkey=c',
+      'MOCK MISS GET /xrpc/com.example.unknownRoute?repo=a&rkey=c',
       `MOCK REJECT 400 GET ${typeahead}?limit=8 Missing q`,
     ])
     assert.deepEqual(await (await fetch(base + '/__replay/misses')).json(), {
       count: 2,
       items: [
-        {seq: 1, method: 'GET', path: '/xrpc/com.atproto.repo.getRecord'},
+        {seq: 1, method: 'GET', path: '/xrpc/com.example.unknownRoute'},
         {seq: 2, method: 'GET', path: typeahead, status: 400, reason: 'Missing q'},
       ],
     })
   })
 })
 
-test('age assurance config has no region that requires it', async () => {
+test('age assurance config and record reads get the old Caddy empty 404, uncounted', async () => {
   await runServer(createMockServer({latency: 0, log: () => {}}), async base => {
-    const response = await fetch(base + '/xrpc/app.bsky.ageassurance.getConfig')
+    for (const path of [
+      '/xrpc/app.bsky.ageassurance.getConfig',
+      '/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Ax&collection=chat.bsky.actor.declaration&rkey=self',
+    ]) {
+      const response = await fetch(base + path)
+      assert.equal(response.status, 404)
+      assert.equal(await response.text(), '')
+    }
+    const {misses, rejects} = await (await fetch(base + '/__replay/version')).json()
+    assert.equal(misses + rejects, 0)
+  })
+})
+
+test('the moderation authority handle resolves to its old VM DID', async () => {
+  await runServer(createMockServer({latency: 0, log: () => {}}), async base => {
+    const response = await fetch(base + '/xrpc/com.atproto.identity.resolveHandle?handle=mod-authority.test')
     assert.equal(response.status, 200)
-    assert.deepEqual(await response.json(), {regions: []})
-    assert.equal((await (await fetch(base + '/__replay/version')).json()).misses, 0)
+    assert.deepEqual(await response.json(), {did: 'did:plc:wlk63kq5y7pwhpxm562ghfrf'})
   })
 })

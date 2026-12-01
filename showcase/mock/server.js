@@ -6,6 +6,14 @@ import {parseArgs} from 'node:util'
 
 import {avatar, buildSeed, landscape, mockCid, POST_COLLECTION} from './seed.js'
 
+// Routes the old VM's public Caddy answered with an empty 404 (checked against
+// showcase.keepsnappy.com on 12-01): the app fails open on a missing age
+// assurance config and treats a missing record as absent.
+const CADDY_NOT_FOUND = new Set(['app.bsky.ageassurance.getConfig', 'com.atproto.repo.getRecord'])
+// Handles the app resolves that aren't fixture authors: the build's moderation
+// authority, with the DID the old VM's PLC returned.
+const EXTRA_HANDLES = new Map([['mod-authority.test', 'did:plc:wlk63kq5y7pwhpxm562ghfrf']])
+
 const DEFAULT_ORIGIN = 'http://127.0.0.1:8787'
 const PROXY_DID = 'did:web:showcase-replay.invalid'
 const VERSION = 'showcase-mock-v1'
@@ -295,8 +303,6 @@ function queryRoutes(seed) {
     }],
     ['app.bsky.notification.listNotifications', () => ({notifications: []})],
     ['app.bsky.unspecced.getConfig', () => ({})],
-    // No region requires age assurance in the fixture.
-    ['app.bsky.ageassurance.getConfig', () => ({regions: []})],
     ['app.bsky.feed.getTimeline', (params, origin) => {
       const limit = integerParam(params, 'limit', 50, 1, 100)
       const since = params.get('since')
@@ -351,9 +357,10 @@ function queryRoutes(seed) {
       const items = sortedPosts.filter(post => post.record.text.toLowerCase().includes(query))
       return page(items, 'posts', params, 25, `search/${query}/${sort}`, post => postView(post, origin, false))
     }],
-    ['com.atproto.identity.resolveHandle', params => ({
-      did: userById(required(params, 'handle').toLowerCase()).did,
-    })],
+    ['com.atproto.identity.resolveHandle', params => {
+      const handle = required(params, 'handle').toLowerCase()
+      return {did: EXTRA_HANDLES.get(handle) ?? userById(handle).did}
+    }],
     ['_health', () => ({version: VERSION})],
   ])
 }
@@ -468,8 +475,9 @@ export function createMockServer({volume = 0, latency, publicOrigin = DEFAULT_OR
     }
     if (path.startsWith('/xrpc/')) {
       const nsid = path.slice('/xrpc/'.length)
-      // The old public Caddy allowlist returned an empty 404 before chat reached the PDS.
-      if (nsid.startsWith('chat.bsky.')) {
+      // The old public Caddy allowlist returned an empty 404 before chat, age
+      // assurance config, or record reads reached the PDS or AppView.
+      if (nsid.startsWith('chat.bsky.') || CADDY_NOT_FOUND.has(nsid)) {
         req.resume()
         return send(res, 404)
       }
