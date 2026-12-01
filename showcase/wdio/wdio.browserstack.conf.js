@@ -1,3 +1,5 @@
+import {SevereServiceError} from 'webdriverio'
+
 import {shared} from './wdio.shared.conf.js'
 import {resetFixture} from './lib/session.js'
 
@@ -42,20 +44,25 @@ export const config = {
     },
   }],
   async onPrepare() {
-    for (const key of [
-      'SHOWCASE_PLATFORM',
-      'BROWSERSTACK_USERNAME',
-      'BROWSERSTACK_ACCESS_KEY',
-      'SHOWCASE_BS_APP',
-      'SHOWCASE_BS_BUILD',
-      'KEEPSNAPPY_TOKENS_JS',
-    ]) {
-      if (!process.env[key]) throw new Error('Set ' + key)
+    // The launcher only logs a failed onPrepare and goes on to open a session,
+    // unless the error is a SevereServiceError.
+    try {
+      for (const key of [
+        'SHOWCASE_PLATFORM',
+        'BROWSERSTACK_USERNAME',
+        'BROWSERSTACK_ACCESS_KEY',
+        'SHOWCASE_BS_APP',
+        'SHOWCASE_BS_BUILD',
+        'KEEPSNAPPY_TOKENS_JS',
+      ]) {
+        if (!process.env[key]) throw new Error('Set ' + key)
+      }
+      if (platform !== 'ios' && platform !== 'android') {
+        throw new Error('Set SHOWCASE_PLATFORM to ios or android')
+      }
+      await resetFixture()
+    } catch (error) {
+      throw new SevereServiceError(error.message)
     }
-    if (platform !== 'ios' && platform !== 'android') {
-      throw new Error('Set SHOWCASE_PLATFORM to ios or android')
-    }
-    // The launcher aborts on a rejected onPrepare hook before opening a session.
-    await resetFixture()
   },
 }

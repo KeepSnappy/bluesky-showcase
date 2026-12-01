@@ -87,7 +87,8 @@ alert or app modal.
 
 After both local devices pass acceptance, use Android first (Google Pixel 9 Pro,
 Android 15.0), then iPhone 15 Pro with iOS 17. Use the same host-side fixture
-tunnel. The WebdriverIO process resets the fixture before creating the session.
+tunnel. The WebdriverIO process resets the fixture before creating the session,
+and the launcher stops without opening a session if the reset fails.
 
 Set `KEEPSNAPPY_KEY`, `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY`, and
 `SHOWCASE_BS_APP` in the environment. The app value is the path to the
