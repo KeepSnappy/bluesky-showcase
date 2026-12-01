@@ -16,7 +16,11 @@ describe('feed-tour-wdio', () => {
     describe('run ' + (index + 1), () => {
       before(() => beginRun(token, linkArgs))
       defineFeedTour({farm: true})
-      after(endRun)
+      // A failed run is not flushed, so it shows as no data at farm close
+      // instead of a shorter run that looks normal.
+      after(async function () {
+        if (this.test.parent.tests.every(test => test.state === 'passed')) await endRun()
+      })
     })
   }
 })
