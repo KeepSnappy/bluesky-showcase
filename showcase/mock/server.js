@@ -171,6 +171,7 @@ function newestFirst(left, right) {
 }
 
 const AUTHOR_FEED = 'app.bsky.feed.getAuthorFeed'
+const LIKE_COLLECTION = 'app.bsky.feed.like'
 const DEFAULT_AUTHOR_FILTER = 'posts_with_replies'
 const DEFAULT_AUTHOR_LIMIT = 50
 
@@ -398,7 +399,17 @@ async function recordResult(req, requireKey = false) {
       (rkey !== undefined && (typeof rkey !== 'string' || !/^[a-zA-Z0-9._~:-]+$/.test(rkey)))) {
     throw invalid('Expected a repo, collection, and valid record key')
   }
-  const key = rkey ?? `mock-${mockCid(JSON.stringify({repo, collection, record})).slice(-20)}`
+  let key = rkey
+  if (key === undefined) {
+    const subjectUri = record?.subject?.uri
+    if (collection === LIKE_COLLECTION && typeof subjectUri === 'string') {
+      // The SDK validates the like key as a TID before sending deleteRecord.
+      // Hash the subject identity so the client's createdAt cannot change it.
+      key = `2${mockCid(JSON.stringify([repo, subjectUri])).slice(-12)}`
+    } else {
+      key = `mock-${mockCid(JSON.stringify({repo, collection, record})).slice(-20)}`
+    }
+  }
   const uri = `at://${repo}/${collection}/${key}`
   return {uri, cid: mockCid(uri)}
 }

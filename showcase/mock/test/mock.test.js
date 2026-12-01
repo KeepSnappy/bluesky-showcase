@@ -515,6 +515,54 @@ for (const volume of [undefined, 400]) {
   })
 }
 
+test('a like returns a stable TID the client can use to unlike', async () => {
+  const {reader, root} = buildSeed()
+  const collection = 'app.bsky.feed.like'
+  const created = []
+  for (const createdAt of [root.record.createdAt, '2026-01-01T00:00:00.000Z']) {
+    await runServer(createMockServer({latency: 0}), async base => {
+      const readPostViews = async () => {
+        const {value: thread} = await xrpc(base, 'app.bsky.unspecced.getPostThreadV2', 'GET', undefined, {
+          params: {anchor: root.uri},
+        })
+        const {value: timeline} = await xrpc(base, 'app.bsky.feed.getTimeline')
+        return [
+          thread.thread.find(item => item.depth === 0).value.post,
+          timeline.feed.find(item => item.post.uri === root.uri).post,
+        ]
+      }
+      const before = await readPostViews()
+      for (const post of before) {
+        assert.equal(post.viewer.like, undefined)
+        assert.equal(post.likeCount, 0)
+      }
+
+      const result = await xrpc(base, 'com.atproto.repo.createRecord', 'POST', {
+        repo: reader.did,
+        collection,
+        record: {$type: collection, subject: {uri: root.uri, cid: root.cid}, createdAt},
+      })
+      const prefix = `at://${reader.did}/${collection}/`
+      assert(result.value.uri.startsWith(prefix))
+      const rkey = result.value.uri.slice(prefix.length)
+      assert.match(rkey, /^[2-7a-j][2-7a-z]{12}$/, 'the SDK requires a TID to delete the like')
+      assert.match(result.value.cid, /^bafyrei[a-z2-7]{52}$/)
+      created.push(result.raw)
+      assert.deepEqual(await readPostViews(), before)
+
+      const deleted = await xrpc(base, 'com.atproto.repo.deleteRecord', 'POST', {
+        repo: reader.did,
+        collection,
+        rkey,
+      })
+      assert.deepEqual(deleted.value, {})
+      assert.deepEqual(await readPostViews(), before)
+      assert.equal((await (await fetch(base + '/__replay/misses')).json()).count, 0)
+    })
+  }
+  assert.equal(created[0], created[1])
+})
+
 test('a missing thread anchor returns the lexicon not-found item', async () => {
   await runServer(createMockServer({latency: 0}), async base => {
     const {profile} = buildSeed()
