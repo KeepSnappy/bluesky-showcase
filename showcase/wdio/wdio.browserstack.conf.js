@@ -17,8 +17,10 @@ const caps = {
   android: {
     platformName: 'Android',
     'appium:automationName': 'UiAutomator2',
-    'appium:deviceName': 'Google Pixel 9 Pro',
-    'appium:platformVersion': '15.0',
+    // SHOWCASE_BS_DEVICE / SHOWCASE_BS_OS pick another Android phone (the Pixel 9 Pro image never
+    // exposed the home pager's page to UiAutomator2, 12-01).
+    'appium:deviceName': process.env.SHOWCASE_BS_DEVICE ?? 'Google Pixel 9 Pro',
+    'appium:platformVersion': process.env.SHOWCASE_BS_OS ?? '15.0',
     'appium:autoGrantPermissions': true,
   },
 }
