@@ -112,7 +112,8 @@ export function defineFeedTour({farm}) {
   })
 
   it('nav: back to thread', async () => {
-    await click('profileCompactBackBtn')
+    // The header's back button while the profile header is open, the compact one once it collapses.
+    await (await waitShown({re: 'profile(Header|Compact)BackBtn'})).click()
     await waitGone({id: MEDIA})
   })
 
