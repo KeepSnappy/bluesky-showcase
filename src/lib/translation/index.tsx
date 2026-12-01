@@ -168,34 +168,32 @@ export function Provider({children}: React.PropsWithChildren<unknown>) {
   const {t: l} = useLingui()
   const googleTranslate = useGoogleTranslate()
 
+  useEffect(() => {
+    setTranslationState(prev => {
+      const keysToDelete: string[] = []
+
+      for (const key of Object.keys(prev)) {
+        if ((mounted.get(key)?.translations ?? 0) <= 0) {
+          keysToDelete.push(key)
+        }
+      }
+
+      if (keysToDelete.length > 0) {
+        const newState = {...prev}
+        keysToDelete.forEach(key => {
+          delete newState[key]
+        })
+        return newState
+      }
+
+      return prev
+    })
+  }, [mounted])
+
   const acquireTranslation = useCallback(
     (key: string) => register(key, 'translations'),
     [register],
   )
-
-  useEffect(() => {
-    let cancelled = false
-    // A blur and focus can release and acquire the same key during one
-    // navigation transition. Prune after the registration updates settle.
-    queueMicrotask(() => {
-      if (cancelled) return
-      setTranslationState(previous => {
-        const keysToDelete = Object.keys(previous).filter(
-          key => !mounted.get(key)?.translations,
-        )
-        if (keysToDelete.length === 0) return previous
-
-        const next = {...previous}
-        for (const key of keysToDelete) {
-          delete next[key]
-        }
-        return next
-      })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [mounted])
 
   const clearTranslation = useCallback((key: string) => {
     if (!IS_ANDROID) {
