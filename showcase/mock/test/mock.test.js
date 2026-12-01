@@ -1,8 +1,10 @@
 // pins: deterministic Showcase data, lexicon-valid HTTP responses, and visible misses
 import assert from 'node:assert/strict'
-import {once} from 'node:events'
+import {spawn} from 'node:child_process'
+import {on, once} from 'node:events'
 import {readFileSync, readdirSync} from 'node:fs'
 import {join} from 'node:path'
+import {createInterface} from 'node:readline'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
 
@@ -138,6 +140,37 @@ test('static media, reset, version, and unknown methods are observable', async (
     assert.equal((await fetch(base + '/reset', {method: 'POST'})).status, 204)
     assert.equal((await (await fetch(base + '/__replay/version')).json()).misses, 2)
   })
+})
+
+test('the CLI reset listener exposes only POST /reset', async () => {
+  const script = fileURLToPath(new URL('../server.js', import.meta.url))
+  const child = spawn(process.execPath, [script, '--latency', '0', '--reset-port', '0'], {
+    env: {...process.env, MOCK_HOST: '127.0.0.1', PORT: '0'},
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const exited = once(child, 'exit')
+  const lines = createInterface({input: child.stdout})
+  try {
+    let base
+    const listening = on(lines, 'line', {close: ['close'], signal: AbortSignal.timeout(5_000)})
+    for await (const [line] of listening) {
+      const match = /^showcase-mock reset listening on (http:\/\/127\.0\.0\.1:\d+)$/.exec(line)
+      if (!match) continue
+      base = match[1]
+      break
+    }
+    assert(base, 'the reset listener must start')
+    const reset = await fetch(base + '/reset', {method: 'POST', headers: {'x-showcase-reset': '1'}})
+    assert.equal(reset.status, 204)
+    assert.equal(await reset.text(), '')
+    assert.equal((await fetch(base + '/reset')).status, 404)
+    assert.equal((await fetch(base + '/__replay/version')).status, 404)
+    assert.equal((await fetch(base + '/xrpc/app.bsky.feed.getTimeline', {method: 'POST'})).status, 404)
+  } finally {
+    lines.close()
+    child.kill()
+    await exited
+  }
 })
 
 for (const volume of [undefined, 400]) {

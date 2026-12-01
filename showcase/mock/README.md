@@ -32,6 +32,7 @@ are connected.
 | Option | Default | Effect |
 | --- | --- | --- |
 | `--volume N` | `0` | Adds `N` deterministic Following posts to the 600 seeded posts and replies. The default Following feed has 80 posts. |
+| `--reset-port PORT` | Disabled | Starts a separate loopback listener for `POST /reset`. |
 | `--latency MS` | 60 ms XRPC, 30 ms images | Uses the same fixed delay for XRPC and images. Pass `--latency 0` for immediate responses. |
 | `MOCK_HOST` | `127.0.0.1` | Sets the bind address. |
 | `PORT` | `8787` | Sets the HTTP port. The app's baked-in origin must use the same port. |
@@ -40,6 +41,29 @@ are connected.
 ```sh
 node showcase/mock/server.js --volume 400 --latency 0
 ```
+
+## Prepare a journey session
+
+Set `SHOWCASE_RESET_URL=http://127.0.0.1:8787/reset` in the shell that runs
+the prepare command. For example, from the checkout containing the e2e journey:
+
+```sh
+SHOWCASE_RESET_URL=http://127.0.0.1:8787/reset showcase/e2e/prepare-session.sh ios
+```
+
+For WebdriverIO, run its prepare spec from `showcase/wdio`:
+
+```sh
+SHOWCASE_RESET_URL=http://127.0.0.1:8787/reset WDIO_SPEC=./specs/prepare-session.e2e.js \
+  node_modules/.bin/wdio run wdio.ios.conf.js
+```
+
+The Appium journey's `--prepare` mode reads the same environment variable.
+To use the prepare scripts' default reset URL, start the mock with
+`node showcase/mock/server.js --reset-port 1987`. The extra listener binds
+to `127.0.0.1` and serves only `POST /reset`.
+
+## Check requests
 
 The version endpoint reports the seed size, volume, delays, and miss count.
 Check `GET /__replay/misses` before and after a journey. An unknown route

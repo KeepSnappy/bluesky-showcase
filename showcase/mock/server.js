@@ -468,9 +468,14 @@ function main() {
   const {values} = parseArgs({options: {
     volume: {type: 'string'},
     latency: {type: 'string'},
+    'reset-port': {type: 'string'},
   }})
   const host = process.env.MOCK_HOST ?? '127.0.0.1'
   const port = Number(process.env.PORT ?? 8787)
+  const resetPort = values['reset-port']
+  if (resetPort !== undefined && (!/^\d+$/.test(resetPort) || Number(resetPort) > 65535)) {
+    throw new RangeError('Reset port must be a whole number from 0 to 65535')
+  }
   const server = createMockServer({
     volume: values.volume === undefined ? undefined : Number(values.volume),
     latency: values.latency === undefined ? undefined : Number(values.latency),
@@ -479,8 +484,19 @@ function main() {
   server.listen(port, host, () => {
     console.log(`showcase-mock listening on http://${host}:${server.address().port}`)
   })
+  const resetServer = resetPort === undefined ? undefined : createServer((req, res) => {
+    res.sendDate = false
+    req.resume()
+    send(res, req.method === 'POST' && req.url === '/reset' ? 204 : 404)
+  })
+  resetServer?.listen(Number(resetPort), '127.0.0.1', () => {
+    console.log(`showcase-mock reset listening on http://127.0.0.1:${resetServer.address().port}`)
+  })
   for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => server.close())
+    process.once(signal, () => {
+      server.close()
+      resetServer?.close()
+    })
   }
 }
 
