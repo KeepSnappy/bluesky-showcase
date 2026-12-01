@@ -60,7 +60,8 @@ export const config = {
       if (platform !== 'ios' && platform !== 'android') {
         throw new Error('Set SHOWCASE_PLATFORM to ios or android')
       }
-      await resetFixture()
+      // SHOWCASE_RESET=0: read-only journey proofs on a shared fixture skip the reset.
+      if (process.env.SHOWCASE_RESET !== '0') await resetFixture()
     } catch (error) {
       throw new SevereServiceError(error.message)
     }
