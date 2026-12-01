@@ -17,7 +17,7 @@ os_user=sa_109445156451712156966
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 usage() {
-  printf 'Usage: %s install | activate KEY_PATH | first-login | tunnel | start | ready | stop\n' "$0" >&2
+  printf 'Usage: %s install | activate KEY_PATH | first-login | tunnel | start | ready | stop | status\n' "$0" >&2
   exit 2
 }
 
@@ -93,7 +93,7 @@ op=${1:-}
 case "$op" in
   install) (( $# == 1 )) || usage; install_sdk; exit ;;
   activate) (( $# == 2 )) || usage ;;
-  first-login|tunnel|start|ready|stop) (( $# == 1 )) || usage ;;
+  first-login|tunnel|start|ready|stop|status) (( $# == 1 )) || usage ;;
   *) usage ;;
 esac
 
@@ -127,6 +127,9 @@ case "$op" in
     ;;
   start|stop)
     exec "${cloud[@]}" compute instances "$op" "$vm" --zone="$zone"
+    ;;
+  status)
+    exec "${cloud[@]}" compute instances describe "$vm" --zone="$zone" --format='value(status)'
     ;;
   ready)
     wait_ready

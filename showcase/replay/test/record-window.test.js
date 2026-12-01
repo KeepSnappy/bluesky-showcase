@@ -1,7 +1,7 @@
 // catches: a recording window can start the VM without the lead's GO
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
@@ -70,4 +70,35 @@ test('requires 50 distinct keys and successful captures of the main routes', () 
   assert.throws(() => assertCoverage([...entries.slice(1), entries[1]]), /49 distinct keys/)
   assert.throws(() => assertCoverage([...entries.slice(0, -1), {...entries.at(-1), status: 500}]), /no successful.*searchActorsTypeahead/)
   assert.doesNotThrow(() => assertCoverage(entries))
+})
+
+test('checks for TERMINATED and reports failure after at most three stop attempts', t => {
+  const root = mkdtempSync(join(tmpdir(), 'replay-window-'))
+  t.after(() => rmSync(root, {recursive: true, force: true}))
+  const farm = join(root, 'bootstrap-gcloud.sh')
+  const marker = join(root, 'farm-called')
+  writeFileSync(farm, `
+    printf '%s\\n' "$1" >>"$FARM_MARKER"
+    if [[ "$1" == status ]]; then printf '%s\\n' "$FAKE_STATE"; fi
+  `)
+  const run = state => {
+    rmSync(marker, {force: true})
+    const result = spawnSync('bash', ['-c', `
+      source "$1"
+      farm=$2
+      sleep() { SECONDS=$((SECONDS + 90)); }
+      stop_vm
+    `, 'test', windowScript, farm], {
+      encoding: 'utf8', env: {...process.env, FARM_MARKER: marker, FAKE_STATE: state},
+    })
+    return {result, calls: readFileSync(marker, 'utf8').trim().split('\n')}
+  }
+
+  const stopped = run('TERMINATED')
+  assert.equal(stopped.result.status, 0)
+  assert.deepEqual(stopped.calls, ['stop', 'status'])
+  const running = run('RUNNING')
+  assert.equal(running.result.status, 3)
+  assert.match(running.result.stderr, /VM NOT STOPPED/)
+  assert.equal(running.calls.filter(call => call === 'stop').length, 3)
 })

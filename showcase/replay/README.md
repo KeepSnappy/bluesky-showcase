@@ -114,6 +114,9 @@ leased Android emulator or the approved S23. Set `SIMULATOR_UDID`,
 `SIMLOCK_IOS_DEVICE_SET`, `ANDROID_SERIAL`, `APP_IOS`, and `APP_ANDROID`.
 Set `APPIUM_PORT` when it differs from 4767. Use the base replay-local builds.
 Latest and People search coverage comes from the recorder's derived extras.
+Before granting GO, manually confirm in Compute Engine that the
+`showcase-autostop` schedule is still attached to the `showcase` instance.
+The window checks the final VM state using the farm's existing instance-read permission.
 
 ```sh
 out="/Volumes/FleetData/showcase/replay-rec/$(date +%Y%m%d-%H%M)"

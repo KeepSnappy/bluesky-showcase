@@ -5,7 +5,7 @@ set -euo pipefail
 replay_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 repo=$(cd "$replay_dir/../.." && pwd -P)
 showcase=/Volumes/FleetData/showcase
-farm="$showcase/social-app/showcase/farm/bootstrap-gcloud.sh"
+farm="$repo/showcase/farm/bootstrap-gcloud.sh"
 e2e_dir="$showcase/wt-e2e/showcase/e2e"
 wdio_dir="$showcase/wt-wdio/showcase/wdio"
 ci_lock=/tmp/keepsnappy-ci-local.lock
@@ -152,21 +152,68 @@ fresh_android() {
   adb -s "$ANDROID_SERIAL" install "$APP_ANDROID"
 }
 
+wait_bounded() {
+  local pid=$1 deadline=$((SECONDS + $2))
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( SECONDS >= deadline )); then
+      kill -KILL "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 1
+  done
+  wait "$pid"
+}
+
+stop_recorder() {
+  local pid=$recorder_pid result=0
+  control stop --max-time 2 >/dev/null 2>&1 || kill -TERM "$pid" 2>/dev/null || true
+  wait_bounded "$pid" 60 || result=$?
+  recorder_pid=''
+  return "$result"
+}
+
+stop_vm() {
+  local attempt=0 state=unknown remaining timeout
+  local deadline=$((SECONDS + 300)) next_stop=$SECONDS
+  while (( (remaining = deadline - SECONDS) > 1 )); do
+    if (( attempt < 3 && SECONDS >= next_stop )); then
+      attempt=$((attempt + 1))
+      next_stop=$((SECONDS + 90))
+      timeout=$((remaining < 30 ? remaining - 1 : 29))
+      /usr/bin/timeout -k 1 "$timeout" bash "$farm" stop ||
+        printf 'Showcase VM stop attempt %d did not complete successfully\n' "$attempt" >&2
+      continue
+    fi
+
+    timeout=$((remaining < 11 ? remaining - 1 : 10))
+    if state=$(/usr/bin/timeout -k 1 "$timeout" bash "$farm" status) &&
+        [[ "$state" == TERMINATED ]]; then
+      printf '%s\n' 'Showcase VM state: TERMINATED'
+      return 0
+    fi
+    remaining=$((deadline - SECONDS))
+    if (( remaining > 0 )); then sleep "$((remaining < 5 ? remaining : 5))"; fi
+  done
+  printf '%s\n' 'VM NOT STOPPED: could not confirm TERMINATED within 5 minutes' >&2
+  return 3
+}
+
 cleanup() {
   local result=$?
-  trap - EXIT INT TERM
-  if [[ -n "$recorder_pid" ]]; then
-    control stop >/dev/null 2>&1 || kill "$recorder_pid" 2>/dev/null || true
-    wait "$recorder_pid" || true
+  trap - EXIT
+  trap '' HUP INT TERM
+  if [[ -n "$recorder_pid" ]] && ! stop_recorder; then
+    printf '%s\n' 'Recorder did not stop cleanly' >&2
+    if [[ "$result" == 0 ]]; then result=1; fi
   fi
   if [[ -n "$tunnel_pid" ]]; then
     # The tunnel was launched as its own job so its SSH child closes too.
     kill -TERM -- "-$tunnel_pid" 2>/dev/null || true
-    wait "$tunnel_pid" 2>/dev/null || true
+    wait_bounded "$tunnel_pid" 5 2>/dev/null || true
   fi
-  if [[ "$vm_start_attempted" == yes ]] && ! bash "$farm" stop; then
-    printf '%s\n' 'Failed to stop the Showcase VM' >&2
-    result=1
+  if [[ "$vm_start_attempted" == yes ]] && ! stop_vm; then
+    result=3
   fi
   exit "$result"
 }
@@ -202,6 +249,7 @@ run_window() {
   } > "$out/heads.txt"
 
   trap cleanup EXIT
+  trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
   vm_start_attempted=yes
@@ -256,9 +304,7 @@ run_window() {
     adb -s "$ANDROID_SERIAL" shell am force-stop "$bundle_id"
     control 'tag?name=extras'
     control extras --max-time 300 | jq -e '.failed == 0' >/dev/null || die "A recorder extra failed. See $log"
-    control stop
-    wait "$recorder_pid"
-    recorder_pid=''
+    stop_recorder || die "Recorder did not stop cleanly. See $log"
     if grep -q '^RECORD ERROR ' "$log"; then die "Recorder errors. See $log"; fi
     if [[ "$pass" == 1 ]]; then
       node "$replay_dir/window-captures.js" coverage "$pass_dir"
