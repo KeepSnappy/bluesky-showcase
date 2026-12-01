@@ -1,5 +1,5 @@
 import {memo, useCallback, useMemo, useState} from 'react'
-import {ActivityIndicator, View} from 'react-native'
+import {ActivityIndicator, RefreshControl, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {urls} from '#/lib/constants'
@@ -36,6 +36,7 @@ import {ListFooter} from '#/components/Lists'
 import {SearchError} from '#/components/SearchError'
 import {Text} from '#/components/Typography'
 import {type Metrics, useAnalytics} from '#/analytics'
+import {IS_NATIVE} from '#/env'
 import {type app} from '#/lexicons'
 import type * as bsky from '#/types/bsky'
 
@@ -414,6 +415,42 @@ let SearchScreenPostResults = ({
           </Trans>
         </Text>
       </SearchError>
+    )
+  }
+
+  // Only render eagerly when the first response contains the whole result set.
+  if (
+    IS_NATIVE &&
+    !error &&
+    isFetched &&
+    posts.length > 0 &&
+    results?.pages.length === 1 &&
+    !hasNextPage &&
+    !isFetchingNextPage
+  ) {
+    return (
+      <Layout.Content
+        testID={`searchPosts-${sort ?? 'top'}`}
+        refreshControl={
+          <RefreshControl
+            refreshing={isPTR}
+            onRefresh={onPullToRefresh}
+            tintColor={t.atoms.text.color}
+            titleColor={t.atoms.text.color}
+          />
+        }>
+        {items.map((item, index) =>
+          item.type === 'post' ? (
+            <SearchPost
+              key={item.key}
+              from={sort}
+              position={index}
+              post={item.post}
+            />
+          ) : null,
+        )}
+        <ListFooter />
+      </Layout.Content>
     )
   }
 
