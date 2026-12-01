@@ -16,7 +16,9 @@ export async function applySettings() {
       actionAcknowledgmentTimeout: 0,
       waitForSelectorTimeout: 0,
       enableMultiWindows: true,
-      ignoreUnimportantViews: true,
+      // SHOWCASE_FULL_TREE=1 (BrowserStack's Pixel, 12-01): the compressed tree there left out the
+      // home pager's page, so no feed row could be found although the feed was on screen.
+      ignoreUnimportantViews: process.env.SHOWCASE_FULL_TREE !== '1',
     })
 }
 
