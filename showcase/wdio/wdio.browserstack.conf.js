@@ -43,6 +43,10 @@ export const config = {
       buildName: process.env.SHOWCASE_BS_BUILD,
       sessionName: 'feed-tour-wdio',
       idleTimeout: 300,
+      // The Pixel came up in landscape once (the tablet layout has no bottom bar).
+      deviceOrientation: 'portrait',
+      // SHOWCASE_BS_APPIUM pins BrowserStack's Appium (the local runs use 2.19.0).
+      ...(process.env.SHOWCASE_BS_APPIUM ? {appiumVersion: process.env.SHOWCASE_BS_APPIUM} : {}),
     },
   }],
   // WDIO_FAIL_DIR: a screenshot and the page source of every failed test (a farm device can't be
