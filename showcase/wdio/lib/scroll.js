@@ -1,14 +1,9 @@
 import {setTimeout as delay} from 'node:timers/promises'
 
-import {ios, rect, waitShown} from './find.js'
-import {FLING, FLINGS, IDLE, MIN_BAND, PRECISE, ROOT_DRAGS, TOP_FLINGS} from './plan.js'
+import {describe, ios, rect, settled, waitShown} from './find.js'
+import {FLING, FLINGS, IDLE, MIN_BAND, PRECISE, ROOT_DRAGS, TOP_METHOD} from './plan.js'
 
 const platform = () => (ios() ? 'ios' : 'android')
-
-export function flingCount(list, toward) {
-  if (toward === 'end') return FLINGS.end
-  return TOP_FLINGS[platform()][list] ?? FLINGS.top
-}
 
 export function rootDrags() {
   const count = ROOT_DRAGS[platform()]
@@ -72,18 +67,39 @@ export async function preciseDrags(b, count) {
   }
 }
 
-export async function scrollEnd(list, b, rows) {
-  await flings(b, 'end', flingCount(list, 'end'))
+export async function scrollEnd(b, rows) {
+  await flings(b, 'end', FLINGS.down)
   await idle(rows)
 }
 
+// Thread, profile and media back to the top (TOP_METHOD), then a settle and the first-row check.
 export async function scrollTop(list, b, rows, first) {
-  await flings(b, 'top', flingCount(list, 'top'))
+  if (TOP_METHOD[platform()][list] === 'statusBar') {
+    const {width} = await browser.getWindowRect()
+    await browser.action('pointer', {parameters: {pointerType: 'touch'}})
+      .move({duration: 0, x: Math.round(width / 2), y: 10})
+      .down({button: 0}).pause(100).up({button: 0}).perform()
+  } else {
+    await flings(b, 'top', FLINGS.up)
+  }
   await idle(rows)
   await waitShown(first)
 }
 
+// The feed back to the top: a tap on the active Home tab scrolls it to the top and reloads it.
+export async function feedTop(rows, first) {
+  await (await waitShown({id: 'bottomBarHomeBtn'})).click()
+  await idle(rows)
+  await waitShown(first)
+}
+
+// The drags, then a settle on the root post (a tap on a moving list only stops it), then the
+// whole post must sit inside the touch band, clear of the bars over and under the list.
 export async function approachRoot(b, target) {
   await preciseDrags(b, rootDrags())
-  await waitShown({...target, full: true})
+  const r = await settled(target)
+  if (r.y < b.top || r.y + r.height > b.bottom) {
+    throw new Error(describe(target) + ' not inside the touch band (y ' + r.y + '..' + (r.y + r.height) +
+      ', band ' + b.top + '..' + b.bottom + ')')
+  }
 }

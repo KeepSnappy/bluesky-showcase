@@ -11,18 +11,20 @@ export const SETTLE = {gapMs: 200, maxMs: 3000}
 // Settle after flings: the first shown row's rect equal in two reads, else "<list> did not settle".
 export const IDLE = {gapMs: 200, maxMs: 5000}
 
-// Scroll spec v2 (W095 FLING-SPEC.md), the same values as e2e PR #8: per list, FLINGS.end
-// flings toward the end (the list need not reach it), settle, FLINGS.top flings back, settle,
-// first-row check. TOP_FLINGS lowers the up-fling count for a list where calibration saw a
-// pull-to-refresh. ROOT_DRAGS: precise drags from the settled top of the feed to the root post.
-// Calibrated per platform, unmeasured (W095). Never edited by hand.
-export const FLINGS = {end: 3, top: 3}
-// Copied from e2e PR #8 head 34ee1965ac4d6b83145daedab2a9a673a1d2b6f6 (IOS_TOP_FLINGS, ANDROID_TOP_FLINGS).
-export const TOP_FLINGS = {
-  ios: {feed: 3, thread: 3, profile: 3, media: 3},
-  android: {feed: 2, thread: 1, profile: 2, media: 2},
+// Scroll spec v3 (W095 FLING-SPEC.md): every <list>.scroll is FLINGS.down flings toward the end,
+// then a settle; no end check. Back to the top: the feed taps the active Home tab (the app scrolls
+// to the top and reloads the feed); thread, profile and media use TOP_METHOD: 'flings' is FLINGS.up
+// flings toward the top (a pull-to-refresh is accepted), 'statusBar' is one tap on the iOS status
+// bar. Then a settle and the first-row check.
+export const FLINGS = {down: 3, up: 3}
+export const TOP_METHOD = {
+  ios: {thread: 'statusBar', profile: 'statusBar', media: 'statusBar'},
+  android: {thread: 'flings', profile: 'flings', media: 'flings'},
 }
-export const ROOT_DRAGS = {ios: null, android: null}
+// Precise drags from the top of the feed to the root post, per platform.
+// android: S23 (SM-S911B) 12-01, back to back from the top: the root post at y 997 of band 354-2055
+// after 8 drags; after 7 it was still one row below the screen.
+export const ROOT_DRAGS = {ios: null, android: 8}
 
 export const STEPS = [
   'feed.load',

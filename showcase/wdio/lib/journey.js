@@ -1,5 +1,5 @@
 import {settled, waitGone, waitShown} from './find.js'
-import {approachRoot, band, rootDrags, scrollEnd, scrollTop} from './scroll.js'
+import {approachRoot, band, feedTop, rootDrags, scrollEnd, scrollTop} from './scroll.js'
 import {activate, noAlert, noDialog} from './session.js'
 
 const FEED = 'followingFeedPage-feed-flatlist'
@@ -45,11 +45,11 @@ export function defineFeedTour({farm}) {
   })
 
   it('feed.scroll', async () => {
-    await scrollEnd('feed', feedBand, rows(FEED))
+    await scrollEnd(feedBand, rows(FEED))
   })
 
   it('feed.top', async () => {
-    await scrollTop('feed', feedBand, rows(FEED), feedFirst)
+    await feedTop(rows(FEED), feedFirst)
   })
 
   it('nav: approach root post', async () => {
@@ -68,7 +68,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('thread.scroll', async () => {
-    await scrollEnd('thread', threadBand, rows(THREAD))
+    await scrollEnd(threadBand, rows(THREAD))
   })
 
   it('thread.top', async () => {
@@ -86,7 +86,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('profile.scroll', async () => {
-    await scrollEnd('profile', profileBand, rows(PROFILE))
+    await scrollEnd(profileBand, rows(PROFILE))
   })
 
   it('profile.top', async () => {
@@ -104,7 +104,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('media.scroll', async () => {
-    await scrollEnd('media', mediaBand, rows(MEDIA))
+    await scrollEnd(mediaBand, rows(MEDIA))
   })
 
   it('media.top', async () => {
