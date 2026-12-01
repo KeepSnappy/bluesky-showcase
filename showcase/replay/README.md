@@ -174,13 +174,13 @@ gcloud --project=keepsnappy-showcase services enable \
   run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
 gcloud --project=keepsnappy-showcase run deploy showcase-replay \
   --source=showcase/replay --region=europe-west1 \
-  --allow-unauthenticated --min-instances=0 --max-instances=2 \
+  --no-invoker-iam-check --min-instances=0 --max-instances=2 \
   --concurrency=80 --cpu=1 --memory=256Mi --timeout=30 --cpu-boost \
   --set-env-vars=REPLAY_LATENCY=off
 ```
 
-If organization policy blocks `allUsers`, get approval before changing the
-invoker configuration. Keep the Cloud Run service, the
+The controller approved public invocation through `--no-invoker-iam-check`.
+Keep the Cloud Run service, the
 `cloud-run-source-deploy` image repository and the Cloud Build bucket when
 the VM stack is retired. The BrowserStack prepare hook posts the no-op reset
 to warm the service before opening a device session. Verify the deployed
