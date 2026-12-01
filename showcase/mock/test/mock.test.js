@@ -149,6 +149,36 @@ test('static media, reset, version, and unknown methods are observable', async (
   })
 })
 
+test('image paths serve the committed rendition for each preset and format', async () => {
+  await runServer(createMockServer({latency: 0}), async base => {
+    const {profile, mediaPosts} = buildSeed()
+    const {value: studio} = await xrpc(base, 'app.bsky.actor.getProfile', 'GET', undefined, {
+      params: {actor: profile.did},
+    })
+    const {author, record} = mediaPosts[0]
+    const blobPath = `/plain/${author.did}/${record.embed.images[0].image.ref.$link}`
+    const presets = [
+      ['avatar', new URL(studio.avatar).pathname],
+      ['avatar_thumbnail', new URL(studio.avatar).pathname.replace('/avatar/', '/avatar_thumbnail/')],
+      ['banner', new URL(studio.banner).pathname],
+      ['feed_thumbnail', '/img/feed_thumbnail' + blobPath],
+      ['feed_fullsize', '/img/feed_fullsize' + blobPath],
+    ]
+    for (const [preset, path] of presets) {
+      const format = preset === 'avatar_thumbnail' ? 'jpeg' : 'webp'
+      const requests = [['', format], ['@jpeg', 'jpeg']]
+      if (format === 'webp') requests.push(['@webp', 'webp'])
+      for (const [suffix, expectedFormat] of requests) {
+        const image = await fetch(base + path + suffix)
+        assert.equal(image.status, 200)
+        assert.equal(image.headers.get('content-type'), `image/${expectedFormat}`)
+        assert.deepEqual(Buffer.from(await image.arrayBuffer()),
+          readFileSync(new URL(`../images/${preset}.${expectedFormat}`, import.meta.url)))
+      }
+    }
+  })
+})
+
 test('validation rejects join misses in the request log and feed', async () => {
   const logs = []
   await runServer(createMockServer({latency: 0, log: line => logs.push(line)}), async base => {
@@ -376,7 +406,7 @@ for (const volume of [undefined, 400]) {
         for (const url of paths) {
           const image = await fetch(base + new URL(url).pathname)
           assert.equal(image.status, 200)
-          assert.match(image.headers.get('content-type'), /^image\/(png|jpeg)$/)
+          assert.match(image.headers.get('content-type'), /^image\/(webp|jpeg)$/)
           assert.equal(image.headers.get('date'), null)
           responses.push(Buffer.from(await image.arrayBuffer()))
         }

@@ -73,6 +73,25 @@ Check `GET /__replay/misses` before and after each journey. It combines both
 counters in `count` and lists the last 1,000 failures. A clean run adds zero
 misses and zero rejects. `POST /reset` returns 204 without clearing counters.
 
+## Fixture images
+
+The mock serves committed renditions at the same blob URLs regardless of
+format. The four AppView presets use its WebP default and also accept the
+`@jpeg` and `@webp` suffixes. The old VM had no `avatar_thumbnail` route.
+The mock supplies a 128 × 128 JPEG there for the app's small-avatar rewrite.
+
+| Preset | Dimensions | Resize mode |
+| --- | --- | --- |
+| `avatar` | 1000 × 1000 | Cover |
+| `avatar_thumbnail` | 128 × 128 | Cover |
+| `banner` | 3000 × 1000 | Cover |
+| `feed_thumbnail` | 2000 × 1432 | Fit inside 2000 × 2000 |
+| `feed_fullsize` | 1000 × 716 | Fit inside 1000 × 1000 |
+
+The renditions were generated from `images/avatar.png` and
+`images/landscape.jpg` using the `@atproto/bsky` 0.1.4 image processor
+and Sharp 0.33.5 at quality 100. The originals provide the seed blob CIDs.
+
 ## Cloud Run for BrowserStack
 
 Deploy this directory as its own service. Use your Google Cloud project and

@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
@@ -8,8 +9,6 @@ import {avatar, buildSeed, landscape, mockCid, POST_COLLECTION} from './seed.js'
 const DEFAULT_ORIGIN = 'http://127.0.0.1:8787'
 const PROXY_DID = 'did:web:showcase-replay.invalid'
 const VERSION = 'showcase-mock-v1'
-const AVATAR_PRESETS = ['avatar', 'avatar_thumbnail']
-const POST_IMAGE_PRESETS = ['feed_thumbnail', 'feed_fullsize']
 const HOST_PATTERN = /^[A-Za-z0-9.-]+(:[0-9]{1,5})?$/
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_RECENT_FAILURES = 1_000
@@ -136,17 +135,26 @@ function imagePath(preset, did, {cid}) {
 
 function imageFiles({users, mediaPosts}) {
   const files = new Map()
-  for (const {did} of users) {
-    for (const preset of AVATAR_PRESETS) files.set(imagePath(preset, did, avatar), avatar)
-    files.set(imagePath('banner', did, landscape), landscape)
-  }
-  for (const {author: {did}} of mediaPosts) {
-    for (const preset of POST_IMAGE_PRESETS) {
-      const path = imagePath(preset, did, landscape)
-      files.set(path, landscape)
-      files.set(path + '@jpeg', landscape)
+  function addPreset(preset, source, dids) {
+    const formats = preset === 'avatar_thumbnail' ? ['jpeg'] : ['webp', 'jpeg']
+    const variants = formats.map(format => [format, {
+      mimeType: `image/${format}`,
+      bytes: readFileSync(new URL(`./images/${preset}.${format}`, import.meta.url)),
+    }])
+    for (const did of dids) {
+      const path = imagePath(preset, did, source)
+      files.set(path, variants[0][1])
+      for (const [format, image] of variants) files.set(`${path}@${format}`, image)
     }
   }
+
+  const userDids = users.map(user => user.did)
+  const mediaDids = new Set(mediaPosts.map(post => post.author.did))
+  addPreset('avatar', avatar, userDids)
+  addPreset('avatar_thumbnail', avatar, userDids)
+  addPreset('banner', landscape, userDids)
+  addPreset('feed_thumbnail', landscape, mediaDids)
+  addPreset('feed_fullsize', landscape, mediaDids)
   return files
 }
 
