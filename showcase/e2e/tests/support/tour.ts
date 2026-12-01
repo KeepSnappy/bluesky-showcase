@@ -116,19 +116,6 @@ export async function settle(list: Locator, name: string): Promise<number> {
   }
 }
 
-/** The ids of the post and reply rows on screen now, top to bottom. */
-export async function rowsOnScreen(screen: Screen) {
-  return (await screen.tree())
-    .split('\n')
-    .map(
-      line =>
-        /(?:#|testid=")((?:feedPost-|postThreadItem-by-)[^\s"]+)/.exec(
-          line.trim(),
-        )?.[1],
-    )
-    .filter((id): id is string => !!id)
-}
-
 /** Fails the run if it does not start on a clean Following feed. */
 export async function assertCleanStart(screen: Screen) {
   const anyDialog = /(Dialog|Modal)$/

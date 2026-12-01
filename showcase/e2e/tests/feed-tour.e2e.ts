@@ -9,7 +9,6 @@ import {
   type Gesture,
   ids,
   READY_MS,
-  rowsOnScreen,
   settle,
   swipes,
   touchBand,
@@ -19,22 +18,24 @@ import {
 // per session before the first run (showcase/e2e/prepare-session.sh). Nothing
 // here resets data, signs in or relaunches the app.
 
-// e2e has no step markers, so everything in a run is measured. Every scroll is
-// a fixed number of identical long flings (W095 scroll spec v2), never a
-// search that swipes until a row shows. Each fling stays inside the list's
-// touch band (below the bar over the list's top, above the bottom bar).
+// e2e has no step markers, so everything in a run is measured. Scroll spec v3
+// (W095): every list scrolls down with exactly 3 long flings, back to back,
+// inside its touch band (below the bar over the list, above the bottom bar),
+// then waits for idle. The list doesn't have to reach its end.
 const FLING: Gesture = {from: 0.85, to: 0.15, ms: 120}
-const FLINGS = {end: 3, top: 3}
+const DOWN_FLINGS = 3
+const UP_FLINGS = 3
 
-// Up-flings per list and platform: FLINGS.top unless calibration showed the
-// list back at its top before the last one, which would then start at the top
-// and pull to refresh. Calibrated with the `calibrate` test below, 3 passes
-// per list. Android, Samsung S23 (SM-S911B), 12-01: the top came after up-fling
-// feed 2/2/2, thread 1/1/1, profile 3/3/2, media 2/2/3; with 2 up-flings the
-// profile and media first rows are shown in 3/3 passes. iOS: not calibrated
-// yet, so the default.
-const IOS_TOP_FLINGS = {feed: 3, thread: 3, profile: 3, media: 3}
-const ANDROID_TOP_FLINGS = {feed: 2, thread: 1, profile: 2, media: 2}
+// Back to the top. The Home feed: a tap on the active Home tab (the app
+// scrolls to the top and reloads the feed). The pushed lists: one status-bar
+// tap on iOS, or UP_FLINGS mirrored flings (a pull to refresh at the top is
+// accepted). Decided per list in the one smoke run (SHOWCASE_TOUR_DECIDE=1),
+// then fixed for every measured run.
+type TopMethod = 'statusBar' | 'flings'
+const IOS_TOP = {thread: 'statusBar', profile: 'statusBar', media: 'statusBar'} as const
+const ANDROID_TOP = {thread: 'flings', profile: 'flings', media: 'flings'} as const
+// A point in the status bar, the top centre of the screen.
+const STATUS_BAR_Y = 20
 
 /** One list of the tour, on screen, with its touch band and first row. */
 interface TourList {
@@ -127,27 +128,55 @@ async function walkLists(
   await expect(thread).toBeHidden({timeout: READY_MS})
 }
 
-function topFlingsFor(platform: string) {
-  if (platform === 'ios') return IOS_TOP_FLINGS
-  if (platform === 'android') return ANDROID_TOP_FLINGS
-  throw new Error(`no fling counts for platform ${platform}`)
+function topMethods(platform: string): Record<'thread' | 'profile' | 'media', TopMethod> {
+  if (platform === 'ios') return IOS_TOP
+  if (platform === 'android') return ANDROID_TOP
+  throw new Error(`no top method for platform ${platform}`)
+}
+
+async function backToTop(screen: Screen, method: TopMethod, band: Band) {
+  if (method === 'statusBar') {
+    await screen.tapAt({x: band.x, y: STATUS_BAR_Y})
+  } else {
+    await swipes(screen, band, FLING, 'top', UP_FLINGS)
+  }
 }
 
 test('feed-tour', async ({app, screen, platform}) => {
-  const topFlings = topFlingsFor(platform)
+  const methods = topMethods(platform)
+  const decide = process.env.SHOWCASE_TOUR_DECIDE === '1'
   await app.open()
   await assertCleanStart(screen)
 
-  // <list>.scroll: flings to the end, settle; <list>.top: flings back,
-  // settle, then the first row must be on screen.
   await walkLists(screen, async ({name, list, band, first}) => {
-    await swipes(screen, band, FLING, 'end', FLINGS.end)
+    // <list>.scroll
+    await swipes(screen, band, FLING, 'end', DOWN_FLINGS)
     await settle(list, name)
-    await swipes(screen, band, FLING, 'top', topFlings[name])
-    await settle(list, name)
-    if (!(await first.isVisible())) {
-      throw new Error(`${name}: the first row is not back after the top flings`)
+    // <list>.top
+    if (name === 'feed') {
+      // The reload replaces the rows: wait for the first one by condition.
+      await screen.getByTestId(ids.bottomBarHome).tap()
+      await settle(list, name)
+      await expect(first).toBeVisible({timeout: READY_MS})
+      if (decide) console.log('tour-top feed: homeTab ok')
+      return
     }
+    await backToTop(screen, methods[name], band)
+    await settle(list, name)
+    if (await first.isVisible()) {
+      if (decide) console.log(`tour-top ${name}: ${methods[name]} ok`)
+      return
+    }
+    if (decide && methods[name] === 'statusBar') {
+      console.log(`tour-top ${name}: statusBar did not bring the first row; trying flings`)
+      await backToTop(screen, 'flings', band)
+      await settle(list, name)
+      if (await first.isVisible()) {
+        console.log(`tour-top ${name}: flings ok`)
+        return
+      }
+    }
+    throw new Error(`${name}: the first row is not back at the top`)
   })
 
   // open-search
@@ -172,58 +201,6 @@ test('feed-tour', async ({app, screen, platform}) => {
   await expect(thread).toBeHidden({timeout: READY_MS})
 
   // back-home-2
-  await screen.getByTestId(ids.bottomBarHome).tap()
-  await expect(screen.getByTestId(ids.home)).toBeVisible({timeout: READY_MS})
-})
-
-// Never measured: the measured command leaves out the `calibrate` tag. It
-// walks the same lists with the same flings, 3 passes per list: the end
-// flings back to back, a settle, then the up-flings one at a time, each
-// followed by a settle. It prints a `calibrate` line per up-fling: whether the
-// first row is shown and whether it sits where it sat at the top on arrival
-// (at rest within 2 pt). A list back at its top before its last up-fling
-// would pull to refresh on that fling: give it fewer up-flings.
-const PASSES = 3
-
-test('calibrate', {tags: ['calibrate']}, async ({app, screen}) => {
-  await app.open()
-  await assertCleanStart(screen)
-
-  await walkLists(screen, async ({name, list, band, first}) => {
-    const home = await first.boundingBox()
-    if (!home) throw new Error(`${name}: the first row has no frame on arrival`)
-    const reached: number[] = []
-    for (let pass = 1; pass <= PASSES; pass++) {
-      await swipes(screen, band, FLING, 'end', FLINGS.end)
-      await settle(list, name)
-      let at = 0
-      for (let k = 1; k <= FLINGS.top; k++) {
-        await swipes(screen, band, FLING, 'top', 1)
-        await settle(list, name)
-        const shown = await first.isVisible()
-        const rect = shown ? await first.boundingBox() : null
-        const atTop = shown && !!rect && Math.abs(rect.y - home.y) <= 2
-        const rows = await rowsOnScreen(screen)
-        console.log(
-          `calibrate ${JSON.stringify({list: name, pass, upFling: k, shown, atTop, y: rect?.y, homeY: home.y, rows})}`,
-        )
-        if (atTop) {
-          at = k
-          break
-        }
-      }
-      reached.push(at)
-      if (!at) {
-        // Not back at the top: finish the way unmeasured for the next pass.
-        await list.scrollUntilVisible(first, {direction: 'up', timeout: READY_MS})
-        await settle(list, name)
-      }
-    }
-    console.log(
-      `calibrate-result ${JSON.stringify({list: name, topReachedAtUpFling: reached, band})}`,
-    )
-  })
-
   await screen.getByTestId(ids.bottomBarHome).tap()
   await expect(screen.getByTestId(ids.home)).toBeVisible({timeout: READY_MS})
 })

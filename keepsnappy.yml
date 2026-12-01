@@ -24,5 +24,5 @@ flows:
     - '0'
     - --strict-cache
     - --exclude-tag
-    - prepare,calibrate
+    - prepare
   e2e_report: showcase/e2e/.e2e/report.json
