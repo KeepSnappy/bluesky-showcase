@@ -32,6 +32,8 @@ export const STEPS = [
   'open-thread',
   'thread.scroll',
   'thread.top',
+  'like',
+  'unlike',
   'open-profile',
   'profile.scroll',
   'profile.top',
