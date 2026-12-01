@@ -98,7 +98,10 @@ export async function resetFixture() {
 export const SIGN_IN = SCHEME + 'intent/showcase-signin'
 export const SIGN_OUT = SCHEME + 'intent/showcase-signout'
 
+// The app must be up (its sign-in screen or Home) before the link: on a fresh install a link sent
+// right after the launch was lost and the app stayed on its sign-in screen (S23, 12-01).
 export async function signIn() {
+  await waitShown({re: 'signInButton|HomeScreen'})
   await deepLink(SIGN_IN)
   await waitShown({id: 'postText', in: 'followingFeedPage-feed-flatlist'})
 }
