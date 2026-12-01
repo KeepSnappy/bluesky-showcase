@@ -2,7 +2,9 @@
 // reset the fixture, sign in by link. It runs before the measured command,
 // never inside it (the measured command leaves out the `prepare` tag).
 import {test} from '@e2e-dev/mobile'
+import type {Device} from '@e2e-dev/mobile'
 import {expect} from 'e2e'
+import type {Locator, Screen} from 'e2e'
 
 const READY_MS = 30_000
 const RESET_MS = 120_000
@@ -13,13 +15,33 @@ const RESET_MS = 120_000
 const SIGN_OUT = 'bluesky://intent/showcase-signout'
 const SIGN_IN = 'bluesky://intent/showcase-signin'
 
+/**
+ * Opens an app link and waits for `landed`. On iOS a link from outside the
+ * app can raise "Open in …?"; this unmeasured step answers it with Open.
+ */
+async function openLink(
+  device: Device,
+  screen: Screen,
+  url: string,
+  landed: Locator,
+) {
+  await device.openLink(url)
+  // The prompt can come up a few seconds after openLink returns, and the
+  // mobile engine has no locator.or(): read the screen until it lands,
+  // accepting the prompt whenever it shows.
+  const prompt = screen.getByText(/^Open in /)
+  const deadline = Date.now() + READY_MS
+  while (!(await landed.isVisible())) {
+    if (Date.now() > deadline) break
+    if (await prompt.isVisible()) await device.alert('accept')
+  }
+  await expect(landed).toBeVisible({timeout: READY_MS})
+}
+
 test('prepare-session', {tags: ['prepare']}, async ({device, screen}) => {
   // The reset replaces the PDS and invalidates its login tokens, so drop the
   // session first and sign in again after it.
-  await device.openLink(SIGN_OUT)
-  await expect(screen.getByTestId('signInButton')).toBeVisible({
-    timeout: READY_MS,
-  })
+  await openLink(device, screen, SIGN_OUT, screen.getByTestId('signInButton'))
 
   const url = process.env.SHOWCASE_RESET_URL ?? 'http://127.0.0.1:1987/reset'
   const response = await fetch(url, {
@@ -32,9 +54,6 @@ test('prepare-session', {tags: ['prepare']}, async ({device, screen}) => {
     throw new Error(`Showcase fixture reset failed (HTTP ${response.status})`)
   }
 
-  await device.openLink(SIGN_IN)
   const feed = screen.getByTestId('followingFeedPage-feed-flatlist')
-  await expect(feed.getByTestId('postText').first()).toBeVisible({
-    timeout: READY_MS,
-  })
+  await openLink(device, screen, SIGN_IN, feed.getByTestId('postText').first())
 })
