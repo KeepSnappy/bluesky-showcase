@@ -1,0 +1,11 @@
+app:
+  bundle_id: com.keepsnappy.showcase
+  scheme: bluesky://
+  wait_for_activation: true
+repetitions: 5
+flows:
+  runner: command
+  # iOS by default. For Android pass the command after --:
+  #   keepsnappy run ... -- node_modules/.bin/wdio run wdio.android.conf.js
+  command: [node_modules/.bin/wdio, run, wdio.ios.conf.js]
+timeout_seconds: 900

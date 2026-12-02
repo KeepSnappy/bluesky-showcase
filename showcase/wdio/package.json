@@ -1,0 +1,20 @@
+{
+  "name": "showcase-wdio",
+  "private": true,
+  "type": "module",
+  "description": "The Showcase feed-tour journey as a plain WebdriverIO + Appium suite.",
+  "engines": {"node": ">=22.23.4 <23"},
+  "scripts": {
+    "check": "node tools/check-steps.mjs && for f in lib/*.js specs/*.js tools/*.mjs wdio.*.conf.js; do node --check \"$f\" || exit 1; done",
+    "journey-version": "node tools/journey-version.mjs"
+  },
+  "devDependencies": {
+    "@wdio/browserstack-service": "10.0.1",
+    "@wdio/cli": "10.2.0",
+    "@wdio/globals": "10.2.0",
+    "@wdio/local-runner": "10.2.0",
+    "@wdio/mocha-framework": "10.2.0",
+    "@wdio/spec-reporter": "10.2.0",
+    "webdriverio": "10.2.0"
+  }
+}
