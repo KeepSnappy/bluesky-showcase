@@ -73,18 +73,24 @@ export function waitGone(sel, ms = READY_MS) {
   return waitFor(sel, ms, false)
 }
 
-// Reads the element's rect until two reads SETTLE.gapMs apart match.
-export async function settled(sel, ms = SETTLE.maxMs) {
+// Read two matching rectangles, or require both y samples within 1 px of a known position.
+export async function settled(sel, ms = SETTLE.maxMs, expectedY) {
   const deadline = performance.now() + ms
   let last = await rect(await waitShown(sel, ms))
   while (performance.now() + SETTLE.gapMs < deadline) {
     await delay(SETTLE.gapMs)
     const next = await rect(await waitShown(sel, Math.max(0, deadline - performance.now())))
     if (performance.now() >= deadline) break
-    if (['x', 'y', 'width', 'height'].every(key => next[key] === last[key])) return next
+    const matches = expectedY === undefined
+      ? ['x', 'y', 'width', 'height'].every(key => next[key] === last[key])
+      : [last, next].every(bounds => Math.abs(bounds.y - expectedY) <= 1)
+    if (matches) return next
     last = next
   }
-  throw new Error(describe(sel) + ' still moving after ' + ms + ' ms')
+  const reason = expectedY === undefined
+    ? ' still moving'
+    : ' did not settle at y=' + expectedY + ' (last y=' + last.y + ')'
+  throw new Error(describe(sel) + reason + ' after ' + ms + ' ms')
 }
 
 export function describe({id, re, in: list}) {
