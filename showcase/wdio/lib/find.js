@@ -73,27 +73,18 @@ export function waitGone(sel, ms = READY_MS) {
   return waitFor(sel, ms, false)
 }
 
-// Reads the tracked rectangles until two samples SETTLE.gapMs apart match.
-export async function settled(sel, ms = SETTLE.maxMs, ...companions) {
+// Reads the element's rect until two reads SETTLE.gapMs apart match.
+export async function settled(sel, ms = SETTLE.maxMs) {
   const deadline = performance.now() + ms
-  const readRects = async () => {
-    const rects = []
-    for (const target of [sel, ...companions]) {
-      const remaining = Math.max(0, deadline - performance.now())
-      rects.push(await rect(await waitShown(target, remaining)))
-    }
-    return rects
-  }
-  let last = await readRects()
+  let last = await rect(await waitShown(sel, ms))
   while (performance.now() + SETTLE.gapMs < deadline) {
     await delay(SETTLE.gapMs)
-    const next = await readRects()
+    const next = await rect(await waitShown(sel, Math.max(0, deadline - performance.now())))
     if (performance.now() >= deadline) break
-    if (next.every((bounds, index) =>
-      ['x', 'y', 'width', 'height'].every(key => bounds[key] === last[index][key]))) return next[0]
+    if (['x', 'y', 'width', 'height'].every(key => next[key] === last[key])) return next
     last = next
   }
-  throw new Error([sel, ...companions].map(describe).join(' and ') + ' still moving after ' + ms + ' ms')
+  throw new Error(describe(sel) + ' still moving after ' + ms + ' ms')
 }
 
 export function describe({id, re, in: list}) {
