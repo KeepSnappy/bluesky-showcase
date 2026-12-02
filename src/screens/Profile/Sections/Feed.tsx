@@ -101,7 +101,7 @@ export function ProfileFeedSection({
     <View>
       <PostFeed
         testID={testID}
-        enabled={isFocused}
+        enabled
         feed={feed}
         scrollElRef={scrollElRef}
         onHasNew={setHasNew}
