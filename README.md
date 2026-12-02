@@ -1,4 +1,33 @@
-Unofficial fork of bluesky-social/social-app (MIT) for the KeepSnappy performance showcase. Not affiliated with or endorsed by Bluesky. Imported from upstream 1.137.0 (96262a98f).
+# KeepSnappy showcase: Bluesky
+
+> **Unofficial fork** of [bluesky-social/social-app](https://github.com/bluesky-social/social-app) (MIT), imported from upstream 1.137.0 (96262a98f). Not affiliated with or endorsed by Bluesky. The upstream README follows below this section.
+
+**Don't just ship it. Prove it's snappy.**
+
+[KeepSnappy](https://keepsnappy.com) measures how fast a React Native app renders on real journeys (open a post, scroll a feed, search) and tells you in each pull request whether a change made it slower. This fork runs it on the Bluesky app, with real-looking pull requests that slow the app down on purpose, so you can see what it catches and what it leaves alone.
+
+## The tour
+
+1. **A regression KeepSnappy caught:** [#17 "Load profile feeds when their tabs mount"](https://github.com/KeepSnappy/bluesky-showcase/pull/17). It makes opening a profile render every feed tab up front. KeepSnappy reads it **Worse** at opening the profile, and the comment names the components that rendered longer.
+2. **Its result page:** the share link in [that PR's comment](https://github.com/KeepSnappy/bluesky-showcase/pull/17) opens the full result without an account.
+3. **The other caught regressions,** one per area of the app:
+   - Feed scroll: [#15](https://github.com/KeepSnappy/bluesky-showcase/pull/15)
+   - Search submit: [#12](https://github.com/KeepSnappy/bluesky-showcase/pull/12)
+   - Like and unlike: [#19](https://github.com/KeepSnappy/bluesky-showcase/pull/19)
+   - Going back from a profile to the post: [#26](https://github.com/KeepSnappy/bluesky-showcase/pull/26)
+4. **Changes that are fine stay quiet:** [#18](https://github.com/KeepSnappy/bluesky-showcase/pull/18) and [#23](https://github.com/KeepSnappy/bluesky-showcase/pull/23) are harmless refactors. KeepSnappy reads both **No change**.
+5. **Main history:** recent upstream commits replayed on `main` one by one, each measured. They should read No change, except where a regression lands and where it is reverted. So far: 6 commits on a Samsung Galaxy S23 (4 No change; 2 Worse, both from the regression of #17, which lands on `main` in commit 4 and stays until its revert), and 2 commits on the iPhone simulator (both No change). No commit raised a false alarm. More commits are coming.
+6. **How it is measured:** the same journey written twice, once as an e2e test ([`showcase/e2e`](showcase/e2e), journey `tour-e2e`) and once as a plain WebdriverIO/Appium suite ([`showcase/wdio`](showcase/wdio), journey `tour-appium`). Both run against a local mock server ([`showcase/mock`](showcase/mock)) that answers from recorded data, so every run sees the same posts. Devices: an iPhone 17 Simulator (iOS 27.2) and a Samsung Galaxy S23 (Android 16). A pull request is judged against at least 3 measured sessions of `main`, each with 3 runs.
+
+## What is not here yet
+
+- The pull request comments were posted by hand for this launch. The automatic comment and check from CI come next.
+- The pull requests were measured on the iPhone simulator only, and judged against `main` at 51038abc5, before the main history commits.
+- Two places, the scrolls inside a post thread, read "Can't tell": React records render time there but no component renders, so there is nothing to compare.
+- Prebuilt apps are not published yet.
+
+---
+
 
 # Bluesky Social App
 
