@@ -1,8 +1,8 @@
 import {ios, rect, settled, waitGone, waitShown} from './find.js'
-import {IDLE, LIKE, TOP_TAP} from './plan.js'
+import {IDLE, LIKE, THREAD_OUTBOUND_DRAG, TOP_TAP} from './plan.js'
 import {approachRoot, band, idle, recordY, scrollEnd, scrollTop} from './scroll.js'
 import {defineLike} from './like.js'
-import {activate, noAlert, noDialog} from './session.js'
+import {activate, noAlert, noDialog, platform} from './session.js'
 
 const FEED = 'followingFeedPage-feed-flatlist'
 const THREAD = 'postThreadList'
@@ -82,7 +82,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('thread.scroll', async () => {
-    await scrollEnd(threadBand, rows(THREAD))
+    await scrollEnd(threadBand, rows(THREAD), THREAD_OUTBOUND_DRAG[platform()])
   })
 
   const settleThread = () => settled({id: THREAD}, IDLE.maxMs, threadFirst)

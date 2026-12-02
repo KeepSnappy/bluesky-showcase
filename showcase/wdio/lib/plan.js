@@ -5,6 +5,8 @@ export const POLL_MS = 200
 // Scroll spec v4/v5 (W095 FLING-SPEC.md): one scroll is a drag without momentum, from 0.85 to 0.15 of
 // the touch band over 500 ms, a 150 ms hold, then lift. Up is the mirror.
 export const DRAG = {from: 0.85, to: 0.15, moveMs: 500, holdMs: 150}
+// Match the e2e pan on Android so three return drags still reach the thread root.
+export const THREAD_OUTBOUND_DRAG = {ios: DRAG, android: {...DRAG, moveMs: 1800, holdMs: 0}}
 export const PRECISE = {from: 0.8, to: 0.2, moveMs: 600, holdMs: 150}
 export const MIN_BAND = 200
 
