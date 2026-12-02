@@ -164,6 +164,7 @@ const journey = defineJourney({
   app,
   home,
   sessionName: 'Showcase (Appium)',
+  iosSnapshotMaxDepth: 62,
   options: {'reset-url': {type: 'string'}},
   setup: signInReader,
   beforeLaunch: resetReader,
