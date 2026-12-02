@@ -1,13 +1,14 @@
 import {readFileSync} from 'node:fs'
 
-import {STEPS_V5, STEPS_V6} from '../lib/plan.js'
+import {LIKE, STEPS, STEPS_V5, STEPS_V6} from '../lib/plan.js'
 
 function read(path) {
   return readFileSync(new URL(path, import.meta.url), 'utf8')
 }
 
 // The measured names: v5 is the driver journey's 17 (showcase-appium.mjs at 51038abc5); v6 adds
-// like and unlike after thread.top (W095 FLING-SPEC.md v6, lib/like.js). Frozen here.
+// like and unlike after thread.top (W095 FLING-SPEC.md v6, lib/like.js).
+// v7 changes the waits, so it uses these same names with or without likes.
 const FROZEN_V5 = [
   'feed.load', 'feed.scroll', 'feed.top', 'open-thread', 'thread.scroll',
   'thread.top', 'open-profile', 'profile.scroll', 'profile.top', 'tab-switch',
@@ -36,7 +37,8 @@ try {
   check('v5 WebdriverIO', FROZEN_V5, journey)
   check('v6 STEPS', FROZEN_V6, STEPS_V6)
   check('v6 WebdriverIO', FROZEN_V6, [...journey.slice(0, at), ...like, ...journey.slice(at)])
-  console.log('steps OK (v5 ' + STEPS_V5.length + ', v6 ' + STEPS_V6.length + ')')
+  check('active STEPS', LIKE ? FROZEN_V6 : FROZEN_V5, STEPS)
+  console.log('steps OK (v7 ' + STEPS.length + ' active; 17 without likes, 19 with likes)')
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

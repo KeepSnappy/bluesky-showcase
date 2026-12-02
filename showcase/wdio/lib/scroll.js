@@ -72,8 +72,14 @@ export async function scrollEnd(b, rows) {
 // SCROLLS.up drags; then a settle, the first-row y and the first-row check.
 export async function scrollTop(list, b, rows, first) {
   const tap = TOP_TAP[list]
-  if (tap) await (await waitShown({id: tap})).click()
-  else await drags(b, 'top', SCROLLS.up)
+  if (tap) {
+    const target = {id: tap}
+    // A moving pager header can attribute the same tap to a different component.
+    if (list !== 'feed') await settled(target, IDLE.maxMs)
+    await (await waitShown(target)).click()
+  } else {
+    await drags(b, 'top', SCROLLS.up)
+  }
   await idle(rows)
   recordY(list, 'top', await rect(await waitShown(first)))
 }
@@ -97,7 +103,7 @@ export async function approachRoot(b, target) {
     const el = await findShown(target)
     const r = el && await rect(el).catch(() => null)
     if (r && r.y >= b.top && r.y + r.height <= b.bottom) {
-      const done = await settled(target)
+      const done = await settled(target, IDLE.maxMs)
       if (done.y >= b.top && done.y + done.height <= b.bottom) {
         record({list: 'root', drags: n, y: done.y})
         return

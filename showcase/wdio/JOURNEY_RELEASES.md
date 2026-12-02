@@ -16,3 +16,13 @@ in the band. Prepare can skip the fixture reset (`SHOWCASE_RESET=0`). With `SHOW
 (journey v6, 19 steps) `like` and `unlike` toggle the like on the thread's root post after
 `thread.top`; the fixture VM does not register that write, so v6 is for a server that does.
 Not comparable with `13990f02e504`.
+
+## Version `84d3ced685f7`
+
+Journey v7 waits for the feed before approaching the root post and checks the root row
+again before its tap. Profile pager tabs and the optional like and unlike buttons
+wait for two matching rect reads 200 ms apart, with a 5 s settle deadline.
+Run `node tools/check-positions.mjs <y.jsonl> [<y.jsonl> ...]` with the logs from
+`WDIO_Y_OUT`. The feed return y must agree across runs within 1 pt on iOS
+or 1 px on Android. The tool records the feed's start-to-return offset and
+checks the other lists against their starting positions.

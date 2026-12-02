@@ -1,7 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises'
 
-import {ios, waitShown} from './find.js'
-import {POLL_MS, READY_MS} from './plan.js'
+import {ios, settled, waitShown} from './find.js'
+import {IDLE, POLL_MS, READY_MS} from './plan.js'
 
 // Journey v6 (SHOWCASE_LIKE=1, W095 FLING-SPEC.md): like and unlike the thread's root post after
 // thread.top. Off by default: the fixture VM does not register the like, so v6 runs only against a
@@ -48,11 +48,14 @@ export function defineLike() {
   })
 
   it('like', async () => {
+    await settled(likeBtn, IDLE.maxMs)
     await (await waitShown(likeBtn)).click()
     await waitLabel(likeBtn, label => liked(label) && likeCount(label) === startCount + 1, 'liked')
   })
 
   it('unlike', async () => {
+    // Liking inserts a row below the root and can move the button.
+    await settled(likeBtn, IDLE.maxMs)
     await (await waitShown(likeBtn)).click()
     await waitLabel(likeBtn, label => label === startLabel, 'back to "' + startLabel + '"')
   })

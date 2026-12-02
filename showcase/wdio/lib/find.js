@@ -76,16 +76,15 @@ export function waitGone(sel, ms = READY_MS) {
 // Reads the element's rect until two reads SETTLE.gapMs apart match.
 export async function settled(sel, ms = SETTLE.maxMs) {
   const deadline = performance.now() + ms
-  let last = await rect(await waitShown(sel))
-  for (;;) {
+  let last = await rect(await waitShown(sel, ms))
+  while (performance.now() + SETTLE.gapMs < deadline) {
     await delay(SETTLE.gapMs)
-    const next = await rect(await waitShown(sel))
+    const next = await rect(await waitShown(sel, Math.max(0, deadline - performance.now())))
+    if (performance.now() >= deadline) break
     if (['x', 'y', 'width', 'height'].every(key => next[key] === last[key])) return next
-    if (performance.now() >= deadline) {
-      throw new Error(describe(sel) + ' still moving after ' + ms + ' ms')
-    }
     last = next
   }
+  throw new Error(describe(sel) + ' still moving after ' + ms + ' ms')
 }
 
 export function describe({id, re, in: list}) {

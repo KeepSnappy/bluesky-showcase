@@ -1,6 +1,6 @@
 import {ios, rect, settled, waitGone, waitShown} from './find.js'
-import {LIKE} from './plan.js'
-import {approachRoot, band, recordY, scrollEnd, scrollTop} from './scroll.js'
+import {IDLE, LIKE, TOP_TAP} from './plan.js'
+import {approachRoot, band, idle, recordY, scrollEnd, scrollTop} from './scroll.js'
 import {defineLike} from './like.js'
 import {activate, noAlert, noDialog} from './session.js'
 
@@ -10,7 +10,7 @@ const PROFILE = 'profilePostsFeed-flatlist'
 const MEDIA = 'profileMediaFeed-flatlist'
 const SEARCH_RESULTS = 'searchPosts-top'
 const ROOT = 'feedPost-3lfiw4ubzk222'
-const PROFILE_TABS = 'profilePager-selector-0'
+const PROFILE_TABS = TOP_TAP.profile
 const THREAD_BACK = 'postThreadBackBtn'
 
 // The iPhone 17 simulator's safe-area top and the profile back button (e2e PR #8 IOS_SAFE_TOP, BACK_BUTTON).
@@ -66,7 +66,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('nav: approach root post', async () => {
-    await settled(feedFirst)
+    await idle(rows(FEED))
     await approachRoot(feedBand, {id: ROOT, in: FEED})
   })
 
@@ -111,7 +111,8 @@ export function defineFeedTour({farm}) {
   })
 
   it('tab-switch', async () => {
-    await click('profilePager-selector-2')
+    await settled({id: TOP_TAP.media}, IDLE.maxMs)
+    await click(TOP_TAP.media)
     await waitShown({id: MEDIA})
   })
 
