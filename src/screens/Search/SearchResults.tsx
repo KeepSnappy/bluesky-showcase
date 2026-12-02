@@ -94,15 +94,13 @@ let SearchResults = ({
             query={query}
             filters={filters}
             sort="latest"
-            active={activePage === 1}
+            active
           />
         ),
       },
       noFilters && {
         title: l`People`,
-        component: (
-          <SearchScreenUserResults query={query} active={activePage === 2} />
-        ),
+        component: <SearchScreenUserResults query={query} active />,
       },
       noFilters && {
         title: l`Feeds`,
