@@ -9,6 +9,7 @@ import {
 import {useWindowDimensions, View} from 'react-native'
 import Animated, {useAnimatedStyle} from 'react-native-reanimated'
 import {Trans} from '@lingui/react/macro'
+import {useFocusEffect} from '@react-navigation/native'
 
 import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
@@ -161,6 +162,24 @@ export function PostThread({uri}: {uri: string}) {
   const totalParentCount = useRef(0) // recomputed below
   const totalChildrenCount = useRef(thread.data.items.length) // recomputed below
   const listRef = useRef<ListMethods>(null)
+  const [listMount, setListMount] = useState({generation: 0, offset: 0})
+  const hasBeenFocused = useRef(false)
+  const lastOffsetY = useRef(0)
+  const rememberScrollPosition = useCallback((offset: number) => {
+    lastOffsetY.current = Math.max(0, offset)
+  }, [])
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!IS_NATIVE) return
+      if (hasBeenFocused.current) {
+        // Refresh the replies after returning from another screen.
+        const offset = lastOffsetY.current
+        setListMount(({generation}) => ({generation: generation + 1, offset}))
+      }
+      hasBeenFocused.current = true
+    }, []),
+  )
   const anchorRef = useRef<React.ComponentRef<typeof View> | null>(null)
   const headerRef = useRef<React.ComponentRef<typeof View> | null>(null)
 
@@ -285,6 +304,7 @@ export function PostThread({uri}: {uri: string}) {
        * because of `maintainVisibleContentPosition` handling on native. So we
        * don't need to let this handler run again, like we do on web.
        */
+      lastOffsetY.current = 0
       shouldHandleScroll.current = false
     }
   })
@@ -580,6 +600,11 @@ export function PostThread({uri}: {uri: string}) {
         <AnalyticsOnlyFeedFeedbackProvider
           feedDescriptor={feedFeedback.feedDescriptor}>
           <List
+            key={listMount.generation}
+            initialContentOffsetY={
+              listMount.generation > 0 ? listMount.offset : undefined
+            }
+            onScrollSettled={rememberScrollPosition}
             ref={listRef}
             testID="postThreadList"
             data={deferredSlices}
