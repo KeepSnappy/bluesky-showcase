@@ -11,7 +11,7 @@
 1. **A regression KeepSnappy caught:** [#17 "Load profile feeds when their tabs mount"](https://github.com/KeepSnappy/bluesky-showcase/pull/17). It makes opening a profile render every feed tab up front. KeepSnappy reads it **Worse** at opening the profile, and the comment names the components that rendered longer.
 2. **Its result page:** [the full KeepSnappy result for #17](https://keepsnappy.com/s/MAdCTyygJEvsRDIe3G-CYQ), with no account needed. Every PR comment links its own.
 3. **The other caught regressions,** one per area of the app:
-   - Feed scroll: [#15](https://github.com/KeepSnappy/bluesky-showcase/pull/15) ([result](https://keepsnappy.com/s/Re15GOTGEcxyKx-4e4EDAg))
+   - Feed scroll: [#15](https://github.com/KeepSnappy/bluesky-showcase/pull/15) ([result](https://keepsnappy.com/s/H7XcpPfDD72WfHz84onwoQ))
    - Search submit: [#12](https://github.com/KeepSnappy/bluesky-showcase/pull/12) ([result](https://keepsnappy.com/s/Xzcuz0SNTezm-QGT5MOGWQ))
    - Like and unlike: [#19](https://github.com/KeepSnappy/bluesky-showcase/pull/19) ([result](https://keepsnappy.com/s/fbJFlZmI7eejmhXFmJxuoA))
    - Going back from a profile to the post: [#26](https://github.com/KeepSnappy/bluesky-showcase/pull/26) ([result](https://keepsnappy.com/s/GNOtxXHKSXYtMdyEN9gppw))
