@@ -9,6 +9,7 @@ import {AnimatedLikeIcon} from '#/lib/custom-animations/LikeIcon'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {type Shadow} from '#/state/cache/types'
 import {useFeedFeedbackContext} from '#/state/feed-feedback'
+import {useFeedItems} from '#/state/feed-items'
 import {
   usePostLikeMutationQueue,
   usePostRepostMutationQueue,
@@ -69,6 +70,8 @@ let PostControls = ({
   forceGoogleTranslate?: boolean
 }): React.ReactNode => {
   const ax = useAnalytics()
+  const {seen} = useFeedItems()
+  const wasSeen = logContext === 'FeedItem' ? seen.has(post.uri) : undefined
   const t = useTheme()
   const {t: l} = useLingui()
   const {openComposer} = useOpenComposer()
@@ -78,12 +81,14 @@ let PostControls = ({
     viaRepost,
     feedDescriptor,
     logContext,
+    wasSeen,
   )
   const [queueRepost, queueUnrepost] = usePostRepostMutationQueue(
     post,
     viaRepost,
     feedDescriptor,
     logContext,
+    wasSeen,
   )
   const requireAuth = useRequireAuth()
   const {sendInteraction} = useFeedFeedbackContext()
@@ -177,6 +182,7 @@ let PostControls = ({
       uri: post.uri,
       authorDid: post.author.did,
       logContext,
+      wasSeen,
       feedDescriptor,
     })
     openComposer({
@@ -229,6 +235,7 @@ let PostControls = ({
                         uri: post.uri,
                         authorDid: post.author.did,
                         logContext,
+                        wasSeen,
                         feedDescriptor,
                       })
                       onPressReply()

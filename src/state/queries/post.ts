@@ -121,12 +121,18 @@ export function usePostLikeMutationQueue(
   viaRepost: {uri: string; cid: string} | undefined,
   feedDescriptor: string | undefined,
   logContext: Metrics['post:like']['logContext'],
+  wasSeen?: boolean,
 ) {
   const queryClient = useQueryClient()
   const postUri = post.uri
   const postCid = post.cid
   const initialLikeUri = post.viewer?.like
-  const likeMutation = usePostLikeMutation(feedDescriptor, logContext, post)
+  const likeMutation = usePostLikeMutation(
+    feedDescriptor,
+    logContext,
+    post,
+    wasSeen,
+  )
   const unlikeMutation = usePostUnlikeMutation(feedDescriptor, logContext, post)
 
   const queueToggle = useToggleMutationQueue({
@@ -182,6 +188,7 @@ function usePostLikeMutation(
   feedDescriptor: string | undefined,
   logContext: Metrics['post:like']['logContext'],
   post: Shadow<app.bsky.feed.defs.PostView>,
+  wasSeen: boolean | undefined,
 ) {
   const {currentAccount} = useSession()
   const queryClient = useQueryClient()
@@ -202,6 +209,7 @@ function usePostLikeMutation(
         uri,
         authorDid: postAuthor.did,
         logContext,
+        wasSeen,
         doesPosterFollowLiker: postAuthor.viewer
           ? Boolean(postAuthor.viewer.followedBy)
           : undefined,
@@ -251,12 +259,18 @@ export function usePostRepostMutationQueue(
   viaRepost: {uri: string; cid: string} | undefined,
   feedDescriptor: string | undefined,
   logContext: Metrics['post:repost']['logContext'],
+  wasSeen?: boolean,
 ) {
   const queryClient = useQueryClient()
   const postUri = post.uri
   const postCid = post.cid
   const initialRepostUri = post.viewer?.repost
-  const repostMutation = usePostRepostMutation(feedDescriptor, logContext, post)
+  const repostMutation = usePostRepostMutation(
+    feedDescriptor,
+    logContext,
+    post,
+    wasSeen,
+  )
   const unrepostMutation = usePostUnrepostMutation(
     feedDescriptor,
     logContext,
@@ -314,6 +328,7 @@ function usePostRepostMutation(
   feedDescriptor: string | undefined,
   logContext: Metrics['post:repost']['logContext'],
   post: Shadow<app.bsky.feed.defs.PostView>,
+  wasSeen: boolean | undefined,
 ) {
   const pdsClient = usePdsClient()
   const ax = useAnalytics()
@@ -327,6 +342,7 @@ function usePostRepostMutation(
         uri,
         authorDid: post.author.did,
         logContext,
+        wasSeen,
         feedDescriptor,
       })
       return pdsClient.call(repost, {

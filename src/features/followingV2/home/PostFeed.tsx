@@ -33,6 +33,7 @@ import {logger} from '#/logger'
 import {usePostAuthorShadowFilter} from '#/state/cache/profile-shadow'
 import {listenPostCreated} from '#/state/events'
 import {useFeedFeedbackContext} from '#/state/feed-feedback'
+import {useFeedItems} from '#/state/feed-items'
 import {useTrendingSettings} from '#/state/preferences/trending'
 import {STALE} from '#/state/queries'
 import {truncateAndInvalidate} from '#/state/queries/util'
@@ -1280,9 +1281,8 @@ let PostFeed = ({
 
   const seenActorWithStatusRef = useRef<Set<string>>(new Set())
   const seenPostUrisRef = useRef<Set<string>>(new Set())
-  // Tracks every post we've seen so we can fire per-post events exactly once,
-  // regardless of the post's position within its slice.
-  const seenPerPostUrisRef = useRef<Set<string>>(new Set())
+  const {markSeen} = useFeedItems()
+  const [seenScope] = useState(() => ({}))
 
   // Helper to calculate position in feed (count only root posts, not interstitials or thread replies)
   const getPostPosition = useNonReactiveCallback(
@@ -1319,8 +1319,7 @@ let PostFeed = ({
       // Events that should fire exactly once for every new post, regardless of
       // its position within a slice or video grid row.
       const onPostSeen = (post: app.bsky.feed.defs.PostView) => {
-        if (seenPerPostUrisRef.current.has(post.uri)) return
-        seenPerPostUrisRef.current.add(post.uri)
+        if (!markSeen(seenScope, post.uri)) return
 
         // Standard site embed view tracking
         if (
@@ -1435,7 +1434,16 @@ let PostFeed = ({
         }
       }
     },
-    [feedFeedback, onTopRowSeen, feed, liveNowConfig, getPostPosition, ax],
+    [
+      feedFeedback,
+      onTopRowSeen,
+      feed,
+      liveNowConfig,
+      getPostPosition,
+      ax,
+      markSeen,
+      seenScope,
+    ],
   )
 
   return (

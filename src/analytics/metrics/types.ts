@@ -503,12 +503,14 @@ export type Events = {
     postClout: number | undefined
     logContext: 'FeedItem' | 'PostThreadItem' | 'Post' | 'ImmersiveVideo'
     feedDescriptor?: string
+    wasSeen?: boolean
   }
   'post:repost': {
     uri: string
     authorDid: string
     logContext: 'FeedItem' | 'PostThreadItem' | 'Post' | 'ImmersiveVideo'
     feedDescriptor?: string
+    wasSeen?: boolean
   }
   'post:unlike': {
     uri: string
@@ -557,6 +559,7 @@ export type Events = {
     authorDid: string
     logContext: 'FeedItem' | 'PostThreadItem' | 'Post' | 'ImmersiveVideo'
     feedDescriptor?: string
+    wasSeen?: boolean
     position?: number
   }
   'post:clickQuotePost': {
@@ -564,6 +567,7 @@ export type Events = {
     authorDid: string
     logContext: 'FeedItem' | 'PostThreadItem' | 'Post' | 'ImmersiveVideo'
     feedDescriptor?: string
+    wasSeen?: boolean
     position?: number
   }
   'post:clickthroughAuthor': {
@@ -571,6 +575,7 @@ export type Events = {
     authorDid: string
     logContext: 'FeedItem' | 'PostThreadItem' | 'Post' | 'ImmersiveVideo'
     feedDescriptor?: string
+    wasSeen?: boolean
     position?: number
   }
   'post:clickthroughItem': {
@@ -578,6 +583,7 @@ export type Events = {
     authorDid: string
     logContext: 'FeedItem' | 'PostThreadItem' | 'Post' | 'ImmersiveVideo'
     feedDescriptor?: string
+    wasSeen?: boolean
     position?: number
   }
   'post:clickthroughEmbed': {
@@ -585,6 +591,7 @@ export type Events = {
     authorDid: string
     logContext: 'FeedItem' | 'PostThreadItem' | 'Post' | 'ImmersiveVideo'
     feedDescriptor?: string
+    wasSeen?: boolean
     position?: number
   }
   'post:quotes:view': {

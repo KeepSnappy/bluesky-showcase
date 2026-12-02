@@ -1,4 +1,4 @@
-import {memo, useCallback, useMemo, useState} from 'react'
+import {memo, useCallback, useEffect, useMemo, useState} from 'react'
 import {StyleSheet, View} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {type ModerationDecision} from '@bsky/sdk/moderation'
@@ -18,6 +18,7 @@ import {
   usePostShadow,
 } from '#/state/cache/post-shadow'
 import {useFeedFeedbackContext} from '#/state/feed-feedback'
+import {useFeedItems} from '#/state/feed-items'
 import {unstableCacheProfileView} from '#/state/queries/profile'
 import {useSession} from '#/state/session'
 import {useMergedThreadgateHiddenReplies} from '#/state/threadgate-hidden-replies'
@@ -53,8 +54,8 @@ import {DiscoverDebug} from '#/components/PostControls/DiscoverDebug'
 import {RichText} from '#/components/RichText'
 import {SubtleHover} from '#/components/SubtleHover'
 import {Features, useAnalytics} from '#/analytics'
-import {useActorStatus} from '#/features/liveNow'
 import {IS_SHOWCASE} from '#/env'
+import {useActorStatus} from '#/features/liveNow'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {PostFeedReason} from './PostFeedReason'
@@ -171,6 +172,9 @@ let FeedItemInner = ({
   onShowLess?: (interaction: app.bsky.feed.defs.Interaction) => void
 }): React.ReactNode => {
   const ax = useAnalytics()
+  const {register, seen} = useFeedItems()
+  const wasSeen = seen.has(post.uri)
+  useEffect(() => register(post.uri), [register, post.uri])
   const queryClient = useQueryClient()
   const {openComposer} = useOpenComposer()
   const pal = usePalette('default')
@@ -218,6 +222,7 @@ let FeedItemInner = ({
       uri: post.uri,
       authorDid: post.author.did,
       logContext: 'FeedItem',
+      wasSeen,
       feedDescriptor,
     })
   }
@@ -242,6 +247,7 @@ let FeedItemInner = ({
       uri: post.uri,
       authorDid: post.author.did,
       logContext: 'FeedItem',
+      wasSeen,
       feedDescriptor,
     })
   }
@@ -257,6 +263,7 @@ let FeedItemInner = ({
       uri: post.uri,
       authorDid: post.author.did,
       logContext: 'FeedItem',
+      wasSeen,
       feedDescriptor,
     })
     unstableCacheProfileView(queryClient, post.author)
