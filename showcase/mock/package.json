@@ -1,0 +1,7 @@
+{
+  "name": "showcase-mock",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "devDependencies": {"@atproto/lexicon": "0.7.3"}
+}
