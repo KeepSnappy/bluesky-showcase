@@ -41,6 +41,8 @@ export type ListProps<ItemT = any> = Omit<
   | 'contentOffset' // Pass headerOffset instead.
   | 'progressViewOffset' // Can't be an animated value
 > & {
+  initialContentOffsetY?: number
+  onScrollSettled?: (offsetY: number) => void
   onScrolledDownChange?: (isScrolledDown: boolean) => void
   headerOffset?: number
   refreshing?: boolean
@@ -61,6 +63,8 @@ const SCROLLED_DOWN_LIMIT = 200
 let List = forwardRef<ListMethods, ListProps>(
   (
     {
+      initialContentOffsetY,
+      onScrollSettled,
       onScrolledDownChange,
       refreshing,
       onRefresh,
@@ -96,6 +100,13 @@ let List = forwardRef<ListMethods, ListProps>(
     const offsetContext = useMemo(() => ({isWithinOffsetView: true}), [])
     const dedupe = useDedupe(400)
     const scrollsToTopProps = useScrollsToTopProps()
+    const contentOffset = useMemo(
+      () =>
+        initialContentOffsetY == null
+          ? undefined
+          : {x: 0, y: initialContentOffsetY},
+      [initialContentOffsetY],
+    )
 
     const handleScrolledDownChange = useNonReactiveCallback(
       (didScrollDown: boolean) => {
@@ -118,6 +129,9 @@ let List = forwardRef<ListMethods, ListProps>(
       onEndDrag(e, ctx) {
         scheduleOnRN(updateActiveVideoViewAsync)
         onEndDragFromContext?.(e, ctx)
+        if (onScrollSettled) {
+          scheduleOnRN(onScrollSettled, e.contentOffset.y)
+        }
       },
       onScroll(e, ctx) {
         onScrollFromContext?.(e, ctx)
@@ -139,6 +153,9 @@ let List = forwardRef<ListMethods, ListProps>(
       onMomentumEnd(e, ctx) {
         scheduleOnRN(updateActiveVideoViewAsync)
         onMomentumEndFromContext?.(e, ctx)
+        if (onScrollSettled) {
+          scheduleOnRN(onScrollSettled, e.contentOffset.y)
+        }
       },
     })
 
@@ -191,6 +208,7 @@ let List = forwardRef<ListMethods, ListProps>(
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
           {...props}
+          contentOffset={contentOffset}
           automaticallyAdjustsScrollIndicatorInsets={
             automaticallyAdjustsScrollIndicatorInsets ??
             (usesSystemScrollIndicatorInsets || isWithinContainedTabletSurface
