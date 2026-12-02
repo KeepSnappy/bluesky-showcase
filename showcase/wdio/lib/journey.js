@@ -1,8 +1,8 @@
 import {ios, rect, settled, waitGone, waitShown} from './find.js'
-import {IDLE, LIKE, TOP_TAP} from './plan.js'
+import {IDLE, LIKE, THREAD_OUTBOUND_DRAG, TOP_TAP} from './plan.js'
 import {approachRoot, band, idle, recordY, scrollEnd, scrollTop} from './scroll.js'
 import {defineLike} from './like.js'
-import {activate, noAlert, noDialog} from './session.js'
+import {activate, noAlert, noDialog, platform} from './session.js'
 
 const FEED = 'followingFeedPage-feed-flatlist'
 const THREAD = 'postThreadList'
@@ -33,12 +33,14 @@ export function defineFeedTour({farm}) {
   const feedFirst = {id: 'feedPost-3lfiw5nzyq222', in: FEED}
   const threadFirst = {id: 'postThreadItem-by-lumenfern-studio.test', in: THREAD}
   const profileFirst = {id: ROOT, in: PROFILE}
+  const profileAvatar = {id: 'profileHeaderAviButton'}
   const mediaFirst = {id: 'feedPost-3lfiw3n6si222', in: MEDIA}
   const rows = list => ({re: (list === THREAD ? 'postThreadItem' : 'feedPost') + '-.*', in: list})
   let feedBand
   let threadBand
   let profileBand
   let mediaBand
+  let expandedProfileY
 
   it('nav: clean start', async () => {
     if (!farm) await activate()
@@ -82,7 +84,7 @@ export function defineFeedTour({farm}) {
   })
 
   it('thread.scroll', async () => {
-    await scrollEnd(threadBand, rows(THREAD))
+    await scrollEnd(threadBand, rows(THREAD), THREAD_OUTBOUND_DRAG[platform()])
   })
 
   it('thread.top', async () => {
@@ -100,6 +102,7 @@ export function defineFeedTour({farm}) {
     await waitShown(profileFirst)
     profileBand = await band(PROFILE, PROFILE_TABS)
     recordY('profile', 'start', await rect(await waitShown(profileFirst)))
+    if (!ios()) expandedProfileY = (await settled(profileAvatar, IDLE.maxMs)).y
   })
 
   it('profile.scroll', async () => {
@@ -131,12 +134,14 @@ export function defineFeedTour({farm}) {
   })
 
   it('nav: back to thread', async () => {
-    // Media is exactly back at its top (its tab tap), so the profile header is fully open: its own
-    // back button, never the compact header's (which shows only once the header collapses). On iOS
-    // the tappable banner hides that button from the accessibility tree, so it is tapped at its
-    // place in the banner (31 x 31 pt at x 12, y = the safe-area top), as e2e PR #8 does.
-    if (ios()) await tapAt(await rect(await waitShown({re: 'userBanner(Image|Fallback)'})))
-    else await click('profileHeaderBackBtn')
+    if (ios()) {
+      // The tappable banner hides the back button from the accessibility tree on iOS.
+      await tapAt(await rect(await waitShown({re: 'userBanner(Image|Fallback)'})))
+    } else {
+      // The media tab returns its list to the top. Wait for the expanded header before Back.
+      await settled(profileAvatar, IDLE.maxMs, expandedProfileY)
+      await click('profileHeaderBackBtn')
+    }
     await waitGone({id: MEDIA})
   })
 

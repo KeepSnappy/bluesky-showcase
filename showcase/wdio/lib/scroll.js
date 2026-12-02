@@ -30,11 +30,11 @@ async function touch(x, y1, y2, moveMs, holdMs = 0) {
   await action.up({button: 0}).perform(true)
 }
 
-export async function drags(b, toward, count) {
+export async function drags(b, toward, count, drag = DRAG) {
   const y = fraction => Math.round(b.top + (b.bottom - b.top) * fraction)
-  const [from, to] = toward === 'end' ? [DRAG.from, DRAG.to] : [DRAG.to, DRAG.from]
+  const [from, to] = toward === 'end' ? [drag.from, drag.to] : [drag.to, drag.from]
   for (let i = 0; i < count; i++) {
-    await touch(b.x, y(from), y(to), DRAG.moveMs, DRAG.holdMs)
+    await touch(b.x, y(from), y(to), drag.moveMs, drag.holdMs)
   }
 }
 
@@ -63,8 +63,8 @@ export async function preciseDrags(b, count) {
   }
 }
 
-export async function scrollEnd(b, rows) {
-  await drags(b, 'end', SCROLLS.down)
+export async function scrollEnd(b, rows, drag = DRAG) {
+  await drags(b, 'end', SCROLLS.down, drag)
   await idle(rows)
 }
 
