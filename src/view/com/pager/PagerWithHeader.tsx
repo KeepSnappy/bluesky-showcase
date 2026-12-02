@@ -210,6 +210,10 @@ export function PagerWithHeader({
           return (
             <View key={i} collapsable={false}>
               <PagerItem
+                // Give each tab a fresh list so it opens at the top.
+                key={
+                  i === currentPage ? 'pager-item-shown' : 'pager-item-hidden'
+                }
                 headerHeight={headerHeight}
                 index={i}
                 isReady={isReady}
