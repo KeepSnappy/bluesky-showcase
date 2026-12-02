@@ -5,7 +5,6 @@ import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {
   type FeedDescriptor,
   RQKEY as FEED_RQKEY,
@@ -58,11 +57,7 @@ export function ProfileFeedSection({
   const queryClient = useQueryClient()
   const [hasNew, setHasNew] = useState(false)
   const [isScrolledDown, setIsScrolledDown] = useState(false)
-  const shouldUseAdjustedNumToRender = feed.endsWith('posts_and_author_threads')
   const isVideoFeed = IS_NATIVE && feed.endsWith('posts_with_video')
-  const adjustedInitialNumToRender = useInitialNumToRender({
-    screenHeightOffset: headerHeight,
-  })
   const onScrollToTop = useCallback(() => {
     scrollElRef.current?.scrollToOffset({
       animated: IS_NATIVE,
@@ -111,9 +106,6 @@ export function ProfileFeedSection({
         progressViewOffset={ios(0)}
         renderEndOfFeed={isVideoFeed ? undefined : ProfileEndOfFeed}
         ignoreFilterFor={ignoreFilterFor}
-        initialNumToRender={
-          shouldUseAdjustedNumToRender ? adjustedInitialNumToRender : undefined
-        }
         isVideoFeed={isVideoFeed}
         ref={postFeedRef}
       />
