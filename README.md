@@ -8,10 +8,9 @@
 
 ## The tour
 
-1. **A regression KeepSnappy caught:** [#17 "Load profile feeds when their tabs mount"](https://github.com/KeepSnappy/bluesky-showcase/pull/17). It makes opening a profile render every feed tab up front. KeepSnappy reads it **Worse** at opening the profile, and the comment names the components that rendered longer.
-2. **Its result page:** [the full KeepSnappy result for #17](https://keepsnappy.com/s/MAdCTyygJEvsRDIe3G-CYQ), with no account needed. Every PR comment links its own.
+1. **A regression KeepSnappy caught:** [#17 "Load profile feeds when their tabs mount"](https://github.com/KeepSnappy/bluesky-showcase/pull/17). It makes opening a profile render every feed tab up front. KeepSnappy reads it **Worse** at opening the profile, and its AI review points at the line that caused it, in a comment on the changed code.
+2. **Its result page:** [the full KeepSnappy result for #17](https://keepsnappy.com/s/MAdCTyygJEvsRDIe3G-CYQ), with no account needed.
 3. **The other caught regressions,** one per area of the app:
-   - Feed scroll: [#15](https://github.com/KeepSnappy/bluesky-showcase/pull/15) ([result](https://keepsnappy.com/s/H7XcpPfDD72WfHz84onwoQ))
    - Search submit: [#12](https://github.com/KeepSnappy/bluesky-showcase/pull/12) ([result](https://keepsnappy.com/s/Xzcuz0SNTezm-QGT5MOGWQ))
    - Like and unlike: [#19](https://github.com/KeepSnappy/bluesky-showcase/pull/19) ([result](https://keepsnappy.com/s/fbJFlZmI7eejmhXFmJxuoA))
    - Going back from a profile to the post: [#26](https://github.com/KeepSnappy/bluesky-showcase/pull/26) ([result](https://keepsnappy.com/s/GNOtxXHKSXYtMdyEN9gppw))
@@ -21,7 +20,7 @@
 
 ## What is not here yet
 
-- The pull request comments were posted by hand for this launch. The automatic comment and check from CI come next.
+- The pull request comments were posted by running the KeepSnappy CLI by hand for this launch, not from CI. The automatic comment and check from CI come next.
 - The pull requests were measured on the iPhone simulator only, and judged against `main` at 51038abc5, before the main history commits.
 - Two places, the scrolls inside a post thread, read "Can't tell": React records render time there but no component renders, so there is nothing to compare.
 - Prebuilt apps are not published yet.
