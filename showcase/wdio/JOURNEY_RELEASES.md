@@ -26,3 +26,9 @@ Run `node tools/check-positions.mjs <y.jsonl> [<y.jsonl> ...]` with the logs fro
 `WDIO_Y_OUT`. The feed return y must agree across runs within 1 pt on iOS
 or 1 px on Android. The tool records the feed's start-to-return offset and
 checks the other lists against their starting positions.
+
+## Version `d8ba4eeda3cc`
+
+The thread list and its first row must each give two matching rectangle reads
+200 ms apart within 5 s after returning to the thread top and before opening
+the author's profile.

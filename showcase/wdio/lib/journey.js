@@ -85,13 +85,17 @@ export function defineFeedTour({farm}) {
     await scrollEnd(threadBand, rows(THREAD))
   })
 
+  const settleThread = () => settled({id: THREAD}, IDLE.maxMs, threadFirst)
+
   it('thread.top', async () => {
     await scrollTop('thread', threadBand, rows(THREAD), threadFirst)
+    await settleThread()
   })
 
   if (LIKE) defineLike()
 
   it('open-profile', async () => {
+    await settleThread()
     await click('postThreadAuthorLink', THREAD)
     await waitShown({id: PROFILE})
   })
